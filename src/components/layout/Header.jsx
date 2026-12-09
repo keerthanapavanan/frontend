@@ -1,5 +1,6 @@
 // `actions` is an optional slot on the right (e.g. the mode switch).
-export default function Header({ title, subtitle, actions }) {
+// `user` + `onSignOut` show the signed-in account and a Sign out button.
+export default function Header({ title, subtitle, actions, user, onSignOut }) {
   return (
     <header>
       <div>
@@ -7,6 +8,12 @@ export default function Header({ title, subtitle, actions }) {
         {subtitle && <small>{subtitle}</small>}
       </div>
       {/* {actions} */}
+      {user && (
+        <div className="who">
+          <span>{user.name} · {user.username}</span>
+          <button className="btn out" onClick={onSignOut}>Sign out</button>
+        </div>
+      )}
     </header>
   );
 }
