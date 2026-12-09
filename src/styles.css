@@ -23,7 +23,13 @@ label{display:block;font-size:12px;color:var(--mute);margin:12px 0 3px}
 input,select{width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
 .tb{display:flex;gap:4px;border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;padding:4px;background:var(--bg)}
 .tb button{width:32px;height:28px;border:1px solid transparent;background:none;color:var(--ink);border-radius:4px;cursor:pointer;font:inherit}.tb button:hover{border-color:var(--line)}
-.ed{min-height:150px;border:1px solid var(--line);border-radius:0 0 6px 6px;padding:9px 11px;background:var(--panel);overflow:auto}
+.tb{flex-wrap:wrap;align-items:center}
+.tb select{width:auto;padding:3px 6px;height:28px}
+.tb .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+.ed{min-height:220px;resize:vertical;border:1px solid var(--line);border-radius:0 0 6px 6px;padding:9px 11px;background:var(--panel);overflow:auto}
+.ed h2{font-size:18px;margin:6px 0}.ed h3{font-size:16px;margin:6px 0}.ed p{margin:0 0 6px}
+.ed ul,.ed ol{margin:4px 0;padding-left:22px}
+.ed blockquote{margin:6px 0;padding-left:10px;border-left:3px solid var(--line);color:var(--mute)}
 .ed:empty:before{content:attr(data-ph);color:var(--mute)}
 .file{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.fn{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
 .btn{font:inherit;font-weight:600;border-radius:6px;padding:8px 14px;cursor:pointer;border:1px solid var(--brand);background:var(--brand);color:var(--bi)}
