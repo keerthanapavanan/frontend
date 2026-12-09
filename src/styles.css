@@ -201,3 +201,52 @@ header .who{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:
   .rp-tw{overflow:visible;border:0}
   .rp-doc th,.rp-doc td{white-space:normal}
 }
+
+/* Form-grid items that take a whole row (Subject, Media category). */
+.g>.full-row{grid-column:1/-1;min-width:0}
+
+/* ===== Rich-text editor (demo) ===== */
+.tb{flex-wrap:wrap;align-items:center;gap:6px}
+.tb select{width:auto;padding:3px 6px;font-size:13px}
+.tb .tg{display:flex;gap:2px;padding-left:6px;border-left:1px solid var(--line)}
+.tb button{width:auto;min-width:30px;padding:0 6px}
+.tb .cp{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:28px;margin:0;padding:0 6px;border:1px solid transparent;border-radius:4px;color:var(--ink);font-size:14px;cursor:pointer}
+.tb .cp:hover{border-color:var(--line)}
+.tb .cp input{position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;cursor:pointer}
+.ed{min-height:220px;resize:vertical;overflow:auto}
+.ed h1{font-size:22px;margin:.4em 0}.ed h2{font-size:19px;margin:.4em 0}.ed h3{font-size:16px;margin:.4em 0}
+.ed blockquote{margin:.5em 0;padding-left:12px;border-left:3px solid var(--line);color:var(--mute)}
+.ed a{color:var(--brand)}.ed p{margin:0 0 .6em}.ed ul,.ed ol{margin:.3em 0;padding-left:24px}
+.edf{color:var(--mute);font-size:12px;text-align:right;margin-top:4px}
+
+/* ===== Notes ===== */
+.notes{margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}.notes h3{font-size:16px;margin-bottom:8px}
+.nl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.nm{display:flex;gap:10px;align-items:flex-start;max-width:86%}
+.nm.mine{align-self:flex-end;flex-direction:row-reverse}
+.av{flex:none;width:34px;height:34px;border-radius:50%;background:var(--sel);color:var(--brand);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600}
+.nb{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:0}
+.nm.mine .nb{background:var(--sel);border-color:var(--brand)}
+.nh{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:12px;color:var(--mute)}.nh b{color:var(--ink);font-size:13px}.nh time{margin-left:auto}
+.nb p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.nadd{display:flex;justify-content:flex-end;margin-top:14px}
+.nform textarea{width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;resize:vertical}
+.nact{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+
+/* ===== Material-style buttons (Browse / Preview) ===== */
+.mbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:6px 16px;border-radius:4px;border:1px solid transparent;font:inherit;font-size:13px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;line-height:1.75;cursor:pointer;transition:background-color .2s,box-shadow .2s,border-color .2s}
+.mbtn.contained{background:var(--brand);color:var(--bi);box-shadow:0 3px 1px -2px rgba(0,0,0,.2),0 2px 2px 0 rgba(0,0,0,.14),0 1px 5px 0 rgba(0,0,0,.12)}
+.mbtn.contained:hover{filter:brightness(.92);box-shadow:0 2px 4px -1px rgba(0,0,0,.2),0 4px 5px 0 rgba(0,0,0,.14),0 1px 10px 0 rgba(0,0,0,.12)}
+.mbtn.contained:active{box-shadow:0 5px 5px -3px rgba(0,0,0,.2),0 8px 10px 1px rgba(0,0,0,.14),0 3px 14px 2px rgba(0,0,0,.12)}
+.mbtn.outlined{background:transparent;color:var(--brand);border-color:var(--brand)}
+.mbtn.outlined:hover{background:var(--sel)}
+.mbtn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none;filter:none}.mbtn.outlined:disabled:hover{background:transparent}
+.mbtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* ===== Preview pane: drag the divider to resize ===== */
+.split.two{grid-template-columns:minmax(0,1fr) 10px var(--pvw,50%);gap:0 6px}
+.splitter{cursor:col-resize;touch-action:none;border-radius:4px;background:transparent;position:relative}
+.splitter:before{content:"";position:absolute;left:3px;top:0;bottom:0;width:4px;border-radius:4px;background:var(--line);transition:background .15s}
+.splitter:hover:before,.splitter.drag:before,.splitter:focus-visible:before{background:var(--brand)}
+.splitter:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+@media(max-width:860px){.split.two{grid-template-columns:1fr;gap:14px}.splitter{display:none}}

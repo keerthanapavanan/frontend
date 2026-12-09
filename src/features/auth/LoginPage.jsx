@@ -19,7 +19,7 @@ export default function LoginPage({ onSignedIn }) {
   return (
     <section className="login">
       <div className="art">
-        <span className="tab">Thapal</span>
+        <span className="tab">ADMIRE</span>
         <div>
           <h1>Every advertisement request, from thapal to release.</h1>
           <p>Print Section console of the Information &amp; Public Relations Department, Kerala. Register incoming thapal,

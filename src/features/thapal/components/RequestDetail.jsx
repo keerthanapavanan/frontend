@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { fetchDocument, saveDocumentText } from '../../../api/documents';
+import { useRequests } from '../../../context/RequestsContext';
 import { EXTRACT_LABEL, UNSUPPORTED_MSG, extractText, fileKind } from '../../../services/textExtract';
 import { AD_TYPES, DEPTS, MEDIA, PRIORITIES } from '../../../config/constants';
 import { summarise } from '../../../services/summarise';
@@ -7,15 +9,24 @@ import ExtractPanel from './ExtractPanel';
 import FilePreview from './FilePreview';
 import ForwardModal from './ForwardModal';
 import MediaCategoryPicker from './MediaCategoryPicker';
+import NotesSection from './NotesSection';
 import RichTextEditor from './RichTextEditor';
 
-export default function RequestDetail({ item, onBack, toast }) {
+export default function RequestDetail({ item, onBack, onPersist, toast }) {
   const [f, setF] = useState({ sub: item.sub, type: item.type, dept: item.dept, pri: item.pri, d1: item.d1, d2: item.d2, med: item.med });
   const [file, setFile] = useState(item.file);
-  const [pvOpen, setPvOpen] = useState(false);
+  const [pvOpen, setPvOpen] = useState(!!item.file); // a file opens in preview by default
   const [modal, setModal] = useState(false);
+  const [pvWidth, setPvWidth] = useState(0); // preview width in px; 0 = default half
+  const [dragging, setDragging] = useState(false);
+  const splitRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [extract, setExtract] = useState(null); // ExtractPanel result, or null when closed
+  const [extractMsg, setExtractMsg] = useState('');
+  const [uploadMsg, setUploadMsg] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [loadingDoc, setLoadingDoc] = useState(false);
+  const { uploadDocument } = useRequests();
   const editorRef = useRef(null);
   const subRef = useRef(null);
   const d2Ref = useRef(null);
@@ -40,8 +51,24 @@ export default function RequestDetail({ item, onBack, toast }) {
   const run = async fn => { setSaving(true); try { return await fn(); } finally { setSaving(false); } };
   const saveAndClose = () => run(() => onBack(collect(), { discardIfEmpty: isPristine() }));
 
-  // A new attachment clears the previous extraction result.
-  const attachFile = f => { setFile(f); setExtract(null); };
+  // Attach: upload the file and save its text for search. The text goes into the
+  // editor only when the user asks, through "Extract and summarise".
+  const attachFile = async f => {
+    setFile(f);
+    setExtract(null);
+    setPvOpen(true);
+    upload(f);
+    const kind = fileKind(f);
+    if (!kind) { setExtractMsg(''); return; }
+    try {
+      const text = await extractText(f);
+      if (!text) { setExtractMsg(''); return; }
+      const saved = await saveDocumentText(f.name, text, item.id ?? null);
+      setExtractMsg(saved.duplicate ? 'Already saved for search.' : 'Saved for search.');
+    } catch (e) {
+      setExtractMsg(`Not saved for search: ${e.message}`);
+    }
+  };
 
   // "Extract and summarise": read the file's text, then summarise it in the panel below.
   const fileNow = useRef(file);
@@ -64,6 +91,63 @@ export default function RequestDetail({ item, onBack, toast }) {
     if (fileNow.current === target) setExtract(next); // ignore if the file was replaced meanwhile
   };
   const insertText = text => { editorRef.current?.appendText(text); toast('Added to the advertisement text. Please review it.'); };
+
+  // Stores the file on the server. A new request is saved as a draft first so the file has an owner.
+  const upload = async f => {
+    setUploading(true);
+    setUploadMsg('Uploading...');
+    try {
+      const id = await ensureSaved();
+      if (id == null) { setUploadMsg('Not uploaded: the request could not be saved.'); return; }
+      await uploadDocument(id, f);
+      setUploadMsg('Stored on the server.');
+    } catch (e) {
+      setUploadMsg(`Upload failed: ${e.message}`);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Preview: show the local file, or fetch the stored copy from the server the first time.
+  const togglePreview = async () => {
+    if (pvOpen) { setPvOpen(false); return; }
+    if (!file && item.id != null && item.docName) {
+      setLoadingDoc(true);
+      try {
+        setFile(await fetchDocument(item.id, item.docName, item.docType));
+      } catch (e) {
+        toast(`Could not load the document: ${e.message}`);
+        return;
+      } finally {
+        setLoadingDoc(false);
+      }
+    }
+    setPvOpen(true);
+  };
+
+  // A note needs a saved request. Existing requests are used as-is; a new one is saved as a draft first.
+  const ensureSaved = async () => {
+    if (item.id != null) return item.id;
+    const saved = await onPersist(collect());
+    return saved ? saved.id : null;
+  };
+
+  // Drag the divider to resize the preview. The form keeps at least MIN_FORM px.
+  const MIN_PV = 280, MIN_FORM = 360;
+  const limit = w => {
+    const total = splitRef.current.getBoundingClientRect().width;
+    return Math.round(Math.min(Math.max(w, MIN_PV), Math.max(MIN_PV, total - MIN_FORM - 16)));
+  };
+  const startResize = e => { setDragging(true); e.currentTarget.setPointerCapture(e.pointerId); };
+  const moveResize = e => { if (dragging) setPvWidth(limit(splitRef.current.getBoundingClientRect().right - e.clientX - 5)); };
+  const endResize = () => setDragging(false);
+  const keyResize = e => {
+    const d = { ArrowLeft: 24, ArrowRight: -24 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const cur = pvWidth || splitRef.current.getBoundingClientRect().width / 2;
+    setPvWidth(limit(cur + d));
+  };
 
   const openModal = () => {
     const required = [
@@ -92,7 +176,7 @@ export default function RequestDetail({ item, onBack, toast }) {
         <button className="btn alt" disabled={saving} onClick={saveAndClose}>Back to list</button>
         <h2>{item.sub || 'New request'}</h2>
       </div>
-      <div className={'split' + (pvOpen && file ? ' two' : '')}>
+      <div ref={splitRef} className={'split' + (pvOpen && file ? ' two' : '')} style={pvOpen && file && pvWidth ? { '--pvw': `${pvWidth}px` } : undefined}>
         <div className="card pad">
           <div className="g">
             <div className="full-row">
@@ -130,7 +214,9 @@ export default function RequestDetail({ item, onBack, toast }) {
 
           <RichTextEditor ref={editorRef} initialHtml={item.html} />
           <AttachmentField file={file} savedName={item.docName} onChange={attachFile}
-            previewOpen={pvOpen} onTogglePreview={() => setPvOpen(o => !o)}
+            status={[uploadMsg, extractMsg].filter(Boolean).join(' · ')}
+            busy={uploading} loadingPreview={loadingDoc}
+            previewOpen={pvOpen} onTogglePreview={togglePreview}
             onExtract={extractAndSummarise} extracting={extract?.state === 'busy'} />
           {extract && <ExtractPanel result={extract} onInsert={insertText} onClose={() => setExtract(null)} />}
 
@@ -139,8 +225,17 @@ export default function RequestDetail({ item, onBack, toast }) {
             {!submitted && <button className="btn" disabled={saving} onClick={openModal}>Submit</button>}
             {submitted && <span className="fn">Already submitted to {item.to}</span>}
           </div>
+
+          <NotesSection requestId={item.id} ensureSaved={ensureSaved} toast={toast} />
         </div>
-        {pvOpen && file && <FilePreview file={file} onClose={() => setPvOpen(false)} />}
+        {pvOpen && file && (
+          <>
+            <div className={'splitter' + (dragging ? ' drag' : '')} role="separator" aria-orientation="vertical" tabIndex={0}
+              aria-label="Resize preview. Drag, or use the left and right arrow keys."
+              onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onKeyDown={keyResize} />
+            <FilePreview file={file} onClose={() => setPvOpen(false)} />
+          </>
+        )}
       </div>
       {modal && <ForwardModal onCancel={() => setModal(false)} onConfirm={confirm} />}
     </section>

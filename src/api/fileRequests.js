@@ -21,8 +21,9 @@ export function fromDto(d) {
     d2: d.publicationTo || '',
     med: d.mediaCategory || [],
     to: d.assigneeName || '',
-    docName: d.associatedDocument || '',
-    file: null, // the browser File exists only in this session; the API stores a name, not the file
+    docName: d.documentName || '', // set when a document is stored on the server
+    docType: d.documentContentType || '',
+    file: null, // local File for this session; the stored copy is fetched on preview
   };
 }
 
@@ -38,7 +39,6 @@ export function toDto(i) {
     publicationTo: i.d2 || null,
     mediaCategory: i.med,
     summaryContent: i.html || null,
-    associatedDocument: i.file ? i.file.name : i.docName || null,
     assigneeId: null,
     assigneeName: i.to || null,
   };

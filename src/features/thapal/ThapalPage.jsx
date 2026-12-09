@@ -22,10 +22,11 @@ export default function ThapalPage() {
   const [q, setQ] = useState('');
   const [curId, setCurId] = useState(null);
   const [fresh, setFresh] = useState(null); // unsaved new request
+  const [viewKey, setViewKey] = useState(0); // keeps the form mounted when a new request gets its id
   const cur = fresh || (curId == null ? null : items.find(x => x.id === curId));
 
-  const openItem = id => { setCurId(id); window.scrollTo(0, 0); };
-  const newReq = () => { setFresh(blankItem()); window.scrollTo(0, 0); };
+  const openItem = id => { setViewKey(k => k + 1); setCurId(id); window.scrollTo(0, 0); };
+  const newReq = () => { setViewKey(k => k + 1); setFresh(blankItem()); window.scrollTo(0, 0); };
   const close = () => { setFresh(null); setCurId(null); };
 
   // Saves to the API and returns to the list. Resolves false (and stays put) if the save fails.
@@ -39,6 +40,18 @@ export default function ThapalPage() {
     } catch (e) {
       toast(`Could not save: ${e.message}`);
       return false;
+    }
+  };
+  // Saves without leaving the form (used when a note is added to a new request).
+  // Resolves to the saved item, or null after showing the error.
+  const persist = async patch => {
+    try {
+      const saved = await save({ ...cur, ...patch });
+      if (!cur.id) { setFresh(null); setCurId(saved.id); }
+      return saved;
+    } catch (e) {
+      toast(`Could not save: ${e.message}`);
+      return null;
     }
   };
   const selectNav = key => { setStatus(key); setQ(''); setCurId(null); setFresh(null); };
@@ -60,7 +73,7 @@ export default function ThapalPage() {
         : !cur && status === REPORTS
         ? <ReportsPage />
         : cur
-        ? <RequestDetail key={cur.id ?? 'new'} item={cur} onBack={back} toast={toast} />
+        ? <RequestDetail key={viewKey} item={cur} onBack={back} onPersist={persist} toast={toast} />
         : <RequestList items={items} status={status} q={q} setQ={setQ} onOpen={openItem} onNew={newReq}
             loadStatus={loadStatus} error={error} onRetry={reload} />}
     </AppLayout>
