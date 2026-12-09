@@ -18,7 +18,7 @@ export default function App() {
     <ToastProvider>
       <RequestsProvider>
         <Header
-          title="Thapal listing"
+          title="ADMIRE"
           subtitle="Information & Public Relations Dept, Kerala · Print Section · demo with sample data"
           actions={<ModeSwitch modes={MODES} value={mode} onChange={setMode} />}
         />

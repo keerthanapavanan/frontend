@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { uploadDocument as apiUpload } from '../api/documents';
 import { createRequest, listDrafts, listSubmitted, updateRequest } from '../api/fileRequests';
 
 const Ctx = createContext(null);
@@ -35,6 +36,13 @@ export function RequestsProvider({ children }) {
       const saved = item.id == null ? await createRequest(item) : await updateRequest(item.id, item);
       const stored = { ...saved, file: item.file || null };
       commit(s => (s.some(x => x.id === stored.id) ? s.map(x => (x.id === stored.id ? stored : x)) : [...s, stored]));
+      return stored;
+    },
+    // Uploads the document for a saved request and keeps the local File for previews.
+    uploadDocument: async (id, file) => {
+      const saved = await apiUpload(id, file);
+      const stored = { ...saved, file };
+      commit(s => s.map(x => (x.id === id ? stored : x)));
       return stored;
     },
   }), []);

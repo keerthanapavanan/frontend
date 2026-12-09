@@ -58,12 +58,14 @@ export default function useAssistant({ requests, toast, pickFile }) {
   const toItem = async (d, status, to) => {
     const old = d.editId != null ? req.current.getItems().find(x => x.id === d.editId) : null;
     try {
-      return await req.current.save({
+      const saved = await req.current.save({
         id: d.editId, sub: d.sub.trim() || 'Untitled request',
         dept: d.dept, ref: d.ref, type: d.type, rec: old?.rec || today(), pri: d.pri, status,
         file: d.file, docName: old?.docName || '', html: textToHtml(d.text), d1: d.d1, d2: d.d2,
         med: d.med.slice(), to: to || '',
       });
+      // Store a newly attached file on the server too.
+      return d.file && d.file !== old?.file ? await req.current.uploadDocument(saved.id, d.file) : saved;
     } catch (e) {
       bot(`Could not save: ${e.message}`);
       return null;
