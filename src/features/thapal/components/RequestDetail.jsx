@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import { EXTRACT_LABEL, UNSUPPORTED_MSG, extractText, fileKind } from '../../../services/textExtract';
 import { AD_TYPES, DEPTS, MEDIA, PRIORITIES } from '../../../config/constants';
+import { summarise } from '../../../services/summarise';
 import AttachmentField from './AttachmentField';
+import ExtractPanel from './ExtractPanel';
 import FilePreview from './FilePreview';
 import ForwardModal from './ForwardModal';
 import MediaCategoryPicker from './MediaCategoryPicker';
@@ -13,13 +15,20 @@ export default function RequestDetail({ item, onBack, toast }) {
   const [pvOpen, setPvOpen] = useState(false);
   const [modal, setModal] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [extractMsg, setExtractMsg] = useState('');
+  const [extract, setExtract] = useState(null); // ExtractPanel result, or null when closed
   const editorRef = useRef(null);
   const subRef = useRef(null);
   const d2Ref = useRef(null);
+  const d1Ref = useRef(null);
+  const typeRef = useRef(null);
+  const deptRef = useRef(null);
+  const priRef = useRef(null);
   const submitted = item.status === 'Submitted';
 
-  const set = k => e => setF(s => ({ ...s, [k]: k === 'dept' ? +e.target.value : e.target.value }));
+  const set = k => e => {
+    const v = e.target.value;
+    setF(s => ({ ...s, [k]: k === 'dept' && v !== '' ? +v : v }));
+  };
   const toggleMed = m => setF(s => {
     const on = s.med.includes(m);
     return { ...s, med: MEDIA.filter(x => (x === m ? !on : s.med.includes(x))) };
@@ -31,24 +40,42 @@ export default function RequestDetail({ item, onBack, toast }) {
   const run = async fn => { setSaving(true); try { return await fn(); } finally { setSaving(false); } };
   const saveAndClose = () => run(() => onBack(collect(), { discardIfEmpty: isPristine() }));
 
-  // Attach a file and, when it has readable text, add that text to the editor.
-  const attachFile = async f => {
-    setFile(f);
-    const kind = fileKind(f);
-    if (!kind) { setExtractMsg(UNSUPPORTED_MSG); return; }
-    setExtractMsg(EXTRACT_LABEL[kind]);
+  // A new attachment clears the previous extraction result.
+  const attachFile = f => { setFile(f); setExtract(null); };
+
+  // "Extract and summarise": read the file's text, then summarise it in the panel below.
+  const fileNow = useRef(file);
+  fileNow.current = file;
+  const extractAndSummarise = async () => {
+    const target = file;
+    if (!target) return;
+    const kind = fileKind(target);
+    if (!kind) { setExtract({ state: 'error', name: target.name, msg: UNSUPPORTED_MSG }); return; }
+    setExtract({ state: 'busy', name: target.name, msg: EXTRACT_LABEL[kind] });
+    let next;
     try {
-      const text = await extractText(f);
-      if (!text) { setExtractMsg('No selectable text found. This may be a scanned file, which needs OCR.'); return; }
-      editorRef.current?.appendText(text);
-      setExtractMsg('Text extracted and added to the editor. Please review it.');
+      const text = await extractText(target);
+      next = text
+        ? { state: 'done', name: target.name, text, ...summarise(text) }
+        : { state: 'error', name: target.name, msg: 'No selectable text found. This may be a scanned file, which needs OCR.' };
     } catch {
-      setExtractMsg('Could not read text from this file.');
+      next = { state: 'error', name: target.name, msg: 'Could not read text from this file.' };
     }
+    if (fileNow.current === target) setExtract(next); // ignore if the file was replaced meanwhile
   };
+  const insertText = text => { editorRef.current?.appendText(text); toast('Added to the advertisement text. Please review it.'); };
 
   const openModal = () => {
-    if (!f.sub.trim()) { subRef.current.focus(); toast('Add a subject before submitting'); return; }
+    const required = [
+      [!f.sub.trim(), subRef, 'Add a subject before submitting'],
+      [!f.type, typeRef, 'Select an advertisement type'],
+      [f.dept === '', deptRef, 'Select the issuing department'],
+      [!f.pri, priRef, 'Select a priority'],
+      [!f.d1, d1Ref, 'Enter the publication start date'],
+      [!f.d2, d2Ref, 'Enter the publication end date'],
+    ];
+    const miss = required.find(r => r[0]);
+    if (miss) { miss[1].current.focus(); toast(miss[2]); return; }
     if (!f.med.length) { toast('Select at least one media category'); return; }
     if (f.d1 && f.d2 && f.d2 < f.d1) { d2Ref.current.focus(); toast('Publication end date is before the start date'); return; }
     setModal(true);
@@ -75,17 +102,26 @@ export default function RequestDetail({ item, onBack, toast }) {
             <div><label htmlFor="f_ref">Reference no.</label><input id="f_ref" value={item.ref} readOnly /></div>
             <div>
               <label htmlFor="f_type">Advertisement type</label>
-              <select id="f_type" value={f.type} onChange={set('type')}>{AD_TYPES.map(t => <option key={t}>{t}</option>)}</select>
+              <select id="f_type" ref={typeRef} value={f.type} onChange={set('type')}>
+                <option value="" disabled>Select advertisement type</option>
+                {AD_TYPES.map(t => <option key={t}>{t}</option>)}
+              </select>
             </div>
             <div>
               <label htmlFor="f_dept">Issuing department</label>
-              <select id="f_dept" value={f.dept} onChange={set('dept')}>{DEPTS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
+              <select id="f_dept" ref={deptRef} value={f.dept} onChange={set('dept')}>
+                <option value="" disabled>Select department</option>
+                {DEPTS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+              </select>
             </div>
             <div>
               <label htmlFor="f_pri">Priority</label>
-              <select id="f_pri" value={f.pri} onChange={set('pri')}>{PRIORITIES.map(p => <option key={p}>{p}</option>)}</select>
+              <select id="f_pri" ref={priRef} value={f.pri} onChange={set('pri')}>
+                <option value="" disabled>Select priority</option>
+                {PRIORITIES.map(p => <option key={p}>{p}</option>)}
+              </select>
             </div>
-            <div><label htmlFor="f_d1">Publication from</label><input id="f_d1" type="date" value={f.d1} onChange={set('d1')} /></div>
+            <div><label htmlFor="f_d1">Publication from</label><input id="f_d1" ref={d1Ref} type="date" value={f.d1} onChange={set('d1')} /></div>
             <div><label htmlFor="f_d2">Publication to</label><input id="f_d2" ref={d2Ref} type="date" value={f.d2} onChange={set('d2')} /></div>
             <div className="full-row">
               <MediaCategoryPicker value={f.med} onToggle={toggleMed} />
@@ -93,7 +129,10 @@ export default function RequestDetail({ item, onBack, toast }) {
           </div>
 
           <RichTextEditor ref={editorRef} initialHtml={item.html} />
-          <AttachmentField file={file} savedName={item.docName} onChange={attachFile} status={extractMsg} previewOpen={pvOpen} onTogglePreview={() => setPvOpen(o => !o)} />
+          <AttachmentField file={file} savedName={item.docName} onChange={attachFile}
+            previewOpen={pvOpen} onTogglePreview={() => setPvOpen(o => !o)}
+            onExtract={extractAndSummarise} extracting={extract?.state === 'busy'} />
+          {extract && <ExtractPanel result={extract} onInsert={insertText} onClose={() => setExtract(null)} />}
 
           <div className="acts">
             <button className="btn alt" disabled={saving} onClick={saveAndClose}>{saving ? 'Saving...' : 'Save draft'}</button>
