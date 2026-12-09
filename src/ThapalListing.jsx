@@ -58,7 +58,7 @@ function List({ items, sec, q, setQ, onOpen, onNew }) {
   const rows = useMemo(() => {
     const s = q.toLowerCase();
     return items
-      .filter(x => x.status === sec && (x.sub + DEPTS[x.dept] + x.ref).toLowerCase().includes(s))
+      .filter(x => x.status === sec && (x.sub + (DEPTS[x.dept] || '') + x.ref).toLowerCase().includes(s))
       .sort((a, b) => b.rec.localeCompare(a.rec) || b.id - a.id);
   }, [items, sec, q]);
 
@@ -80,11 +80,11 @@ function List({ items, sec, q, setQ, onOpen, onNew }) {
             {rows.length ? rows.map(x => (
               <tr key={x.id} tabIndex={0} onClick={() => onOpen(x.id)} onKeyDown={e => e.key === 'Enter' && onOpen(x.id)}>
                 <td><b>{x.sub}</b></td>
-                <td>{DEPTS[x.dept]}</td>
-                <td>{x.ref}</td>
-                <td>{x.type}</td>
+                <td>{DEPTS[x.dept] || '—'}</td>
+                <td>{x.ref || '—'}</td>
+                <td>{x.type || '—'}</td>
                 <td>{fmtDate(x.rec)}</td>
-                <td className={x.pri !== 'Normal' ? 'urg' : ''}>{x.pri}</td>
+                <td className={x.pri && x.pri !== 'Normal' ? 'urg' : ''}>{x.pri || '—'}</td>
                 <td><span className={'pill' + (x.status === 'Draft' ? '' : ' ok')}>{x.status}</span></td>
               </tr>
             )) : (
@@ -98,7 +98,7 @@ function List({ items, sec, q, setQ, onOpen, onNew }) {
 }
 
 function Detail({ item, onBack, toast }) {
-  const [f, setF] = useState({ sub: item.sub, type: item.type, dept: item.dept, pri: item.pri, d1: item.d1, d2: item.d2, med: item.med });
+  const [f, setF] = useState({ sub: item.sub, ref: item.ref, type: item.type, dept: item.dept, pri: item.pri, d1: item.d1, d2: item.d2, med: item.med });
   const [file, setFile] = useState(item.file);
   const [pvOpen, setPvOpen] = useState(false);
   const [modal, setModal] = useState(false);
@@ -106,22 +106,54 @@ function Detail({ item, onBack, toast }) {
   const fileRef = useRef(null);
   const subRef = useRef(null);
   const d2Ref = useRef(null);
+  const d1Ref = useRef(null);
+  const refRef = useRef(null);
+  const typeRef = useRef(null);
+  const deptRef = useRef(null);
+  const priRef = useRef(null);
   const submitted = item.status === 'Submitted';
 
   // The editor is uncontrolled; load the saved HTML once on mount.
   useEffect(() => { edRef.current.innerHTML = item.html; }, []);
 
-  const set = k => e => setF(s => ({ ...s, [k]: k === 'dept' ? +e.target.value : e.target.value }));
+  const set = k => e => {
+    const v = e.target.value;
+    setF(s => ({ ...s, [k]: k === 'dept' && v !== '' ? +v : v }));
+  };
   const toggleMed = m => setF(s => {
     const on = s.med.includes(m);
     return { ...s, med: MEDIA.filter(x => (x === m ? !on : s.med.includes(x))) };
   });
-  const collect = () => ({ ...f, sub: f.sub.trim() || 'Untitled request', html: edRef.current.innerHTML, file });
-  const fx = c => { edRef.current.focus(); document.execCommand(c); };
+  const collect = () => ({ ...f, sub: f.sub.trim() || 'Untitled request', ref: f.ref.trim(), html: edRef.current.innerHTML, file });
+  const rangeRef = useRef(null);
+  const saveRange = () => {
+    const s = window.getSelection();
+    if (s.rangeCount && edRef.current.contains(s.anchorNode)) rangeRef.current = s.getRangeAt(0);
+  };
+  const fx = (c, v) => {
+    edRef.current.focus();
+    if (rangeRef.current) {
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(rangeRef.current);
+    }
+    document.execCommand(c, false, v);
+    saveRange();
+  };
   const attach = e => { const x = e.target.files[0]; if (x) setFile(x); };
 
   const openModal = () => {
-    if (!f.sub.trim()) { subRef.current.focus(); toast('Add a subject before submitting'); return; }
+    const required = [
+      [!f.sub.trim(), subRef, 'Add a subject before submitting'],
+      [!f.ref.trim(), refRef, 'Enter the reference number'],
+      [!f.type, typeRef, 'Select an advertisement type'],
+      [f.dept === '', deptRef, 'Select the issuing department'],
+      [!f.pri, priRef, 'Select a priority'],
+      [!f.d1, d1Ref, 'Enter the publication start date'],
+      [!f.d2, d2Ref, 'Enter the publication end date'],
+    ];
+    const miss = required.find(r => r[0]);
+    if (miss) { miss[1].current.focus(); toast(miss[2]); return; }
     if (!f.med.length) { toast('Select at least one media category'); return; }
     if (f.d1 && f.d2 && f.d2 < f.d1) { d2Ref.current.focus(); toast('Publication end date is before the start date'); return; }
     setModal(true);
@@ -145,20 +177,32 @@ function Detail({ item, onBack, toast }) {
               <label htmlFor="f_sub">Subject</label>
               <input id="f_sub" ref={subRef} value={f.sub} onChange={set('sub')} placeholder="Short title of the request" />
             </div>
-            <div><label htmlFor="f_ref">Reference no.</label><input id="f_ref" value={item.ref} readOnly /></div>
+            <div>
+              <label htmlFor="f_ref">Reference no.</label>
+              <input id="f_ref" ref={refRef} value={f.ref} onChange={set('ref')} placeholder="e.g. PWD/TN/214/2026" />
+            </div>
             <div>
               <label htmlFor="f_type">Advertisement type</label>
-              <select id="f_type" value={f.type} onChange={set('type')}>{AD_TYPES.map(t => <option key={t}>{t}</option>)}</select>
+              <select id="f_type" ref={typeRef} value={f.type} onChange={set('type')}>
+                <option value="" disabled>Select advertisement type</option>
+                {AD_TYPES.map(t => <option key={t}>{t}</option>)}
+              </select>
             </div>
             <div>
               <label htmlFor="f_dept">Issuing department</label>
-              <select id="f_dept" value={f.dept} onChange={set('dept')}>{DEPTS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
+              <select id="f_dept" ref={deptRef} value={f.dept} onChange={set('dept')}>
+                <option value="" disabled>Select department</option>
+                {DEPTS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+              </select>
             </div>
             <div>
               <label htmlFor="f_pri">Priority</label>
-              <select id="f_pri" value={f.pri} onChange={set('pri')}>{PRIORITIES.map(p => <option key={p}>{p}</option>)}</select>
+              <select id="f_pri" ref={priRef} value={f.pri} onChange={set('pri')}>
+                <option value="" disabled>Select priority</option>
+                {PRIORITIES.map(p => <option key={p}>{p}</option>)}
+              </select>
             </div>
-            <div><label htmlFor="f_d1">Publication from</label><input id="f_d1" type="date" value={f.d1} onChange={set('d1')} /></div>
+            <div><label htmlFor="f_d1">Publication from</label><input id="f_d1" ref={d1Ref} type="date" value={f.d1} onChange={set('d1')} /></div>
             <div><label htmlFor="f_d2">Publication to</label><input id="f_d2" ref={d2Ref} type="date" value={f.d2} onChange={set('d2')} /></div>
             <div className="full-row">
               <label id="ml">Media category (select all that apply)</label>
@@ -174,13 +218,9 @@ function Detail({ item, onBack, toast }) {
           </div>
 
           <label id="el">Advertisement text</label>
-          <div className="tb">
-            <button type="button" title="Bold" onClick={() => fx('bold')}><b>B</b></button>
-            <button type="button" title="Italic" onClick={() => fx('italic')}><i>I</i></button>
-            <button type="button" title="Underline" onClick={() => fx('underline')}><u>U</u></button>
-            <button type="button" title="Bulleted list" onClick={() => fx('insertUnorderedList')}>•</button>
-          </div>
-          <div className="ed" ref={edRef} contentEditable suppressContentEditableWarning role="textbox"
+          <EditorToolbar fx={fx} />
+          <div className="ed" ref={edRef} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true"
+            onBlur={saveRange} onKeyUp={saveRange} onMouseUp={saveRange}
             aria-labelledby="el" data-ph="Type or paste the advertisement text here" />
 
           <label>Attachment (the original thapal)</label>
@@ -203,6 +243,59 @@ function Detail({ item, onBack, toast }) {
       </div>
       {modal && <ForwardModal onCancel={() => setModal(false)} onConfirm={confirm} />}
     </section>
+  );
+}
+
+const TOOL_GROUPS = [
+  [
+    ['bold', 'Bold (Ctrl+B)', <b>B</b>],
+    ['italic', 'Italic (Ctrl+I)', <i>I</i>],
+    ['underline', 'Underline (Ctrl+U)', <u>U</u>],
+    ['strikeThrough', 'Strikethrough', <s>S</s>],
+  ],
+  [
+    ['insertUnorderedList', 'Bulleted list', '•'],
+    ['insertOrderedList', 'Numbered list', '1.'],
+  ],
+  [
+    ['justifyLeft', 'Align left', '⇤'],
+    ['justifyCenter', 'Align centre', '↔'],
+    ['justifyRight', 'Align right', '⇥'],
+  ],
+  [
+    ['undo', 'Undo (Ctrl+Z)', '↶'],
+    ['redo', 'Redo (Ctrl+Y)', '↷'],
+    ['removeFormat', 'Clear formatting', 'Tx'],
+  ],
+];
+
+function EditorToolbar({ fx }) {
+  // preventDefault on mousedown keeps the text selection inside the editor.
+  const keep = e => e.preventDefault();
+  return (
+    <div className="tb" role="toolbar" aria-label="Text formatting">
+      <select
+        aria-label="Text style"
+        defaultValue=""
+        onChange={e => { fx('formatBlock', e.target.value); e.target.value = ''; }}
+      >
+        <option value="" disabled>Style</option>
+        <option value="P">Paragraph</option>
+        <option value="H2">Heading</option>
+        <option value="H3">Subheading</option>
+        <option value="BLOCKQUOTE">Quote</option>
+      </select>
+      {TOOL_GROUPS.map((group, gi) => (
+        <React.Fragment key={gi}>
+          <span className="sep" aria-hidden="true" />
+          {group.map(([cmd, title, label]) => (
+            <button key={cmd} type="button" title={title} aria-label={title} onMouseDown={keep} onClick={() => fx(cmd)}>
+              {label}
+            </button>
+          ))}
+        </React.Fragment>
+      ))}
+    </div>
   );
 }
 
