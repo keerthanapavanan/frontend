@@ -1,4 +1,4 @@
-import { BASE, ApiError, request } from './client';
+import { BASE, ApiError, authHeaders, checkUnauthorized, request } from './client';
 import { fromDto } from './fileRequests';
 
 // Stores the file on the server (replacing any earlier one). Resolves to the updated request.
@@ -12,10 +12,11 @@ export function uploadDocument(requestId, file) {
 export async function fetchDocument(requestId, name, type) {
   let res;
   try {
-    res = await fetch(`${BASE}/file-requests/${requestId}/document`);
+    res = await fetch(`${BASE}/file-requests/${requestId}/document`, { headers: authHeaders() });
   } catch {
     throw new ApiError('Cannot reach the server. Check that the backend is running.', 0);
   }
+  checkUnauthorized(res, '/file-requests');
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new ApiError(body?.error || `Could not load the document (${res.status})`, res.status);

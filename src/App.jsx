@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Header from './components/layout/Header';
 import ModeSwitch from './components/layout/ModeSwitch';
 import { RequestsProvider } from './context/RequestsContext';
@@ -18,6 +18,13 @@ export default function App() {
   const [user, setUser] = useState(() => getSession()?.user || null);
   const [mode, setMode] = useState('std');
   const signOut = () => { logout(); setUser(null); setMode('std'); };
+
+  // An expired or revoked token sends the user back to the sign-in screen.
+  useEffect(() => {
+    const onUnauth = () => { setUser(null); setMode('std'); };
+    window.addEventListener('thapal-unauth', onUnauth);
+    return () => window.removeEventListener('thapal-unauth', onUnauth);
+  }, []);
 
   return (
     <ToastProvider>

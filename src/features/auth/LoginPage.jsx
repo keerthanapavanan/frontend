@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DEMO_HINT, login } from '../../services/auth';
+import { login } from '../../services/auth';
 
 const STEPS = ['Receive thapal', 'Prepare advertisement', 'Forward for approval', 'Report'];
 
@@ -39,7 +39,7 @@ export default function LoginPage({ onSignedIn }) {
         </div>
         <div className="err" role="alert">{err}</div>
         <button className="btn" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        <div className="hint">Demo account: {DEMO_HINT}. Sign-in is checked in the browser until the backend login API is added.</div>
+        <div className="hint">Accounts are set in the backend's application.properties (app.auth.users).</div>
       </form>
     </section>
   );
