@@ -6,7 +6,7 @@ export default function Header({ title, subtitle, actions }) {
         <h1>{title}</h1>
         {subtitle && <small>{subtitle}</small>}
       </div>
-      {/* {actions} */}
+      {actions}
     </header>
   );
 }
