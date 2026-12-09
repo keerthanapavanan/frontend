@@ -19,7 +19,7 @@ export const seedItems = () =>
   }));
 
 export const blankItem = id => ({
-  id, sub: '', dept: 0, ref: 'REQ/2026/' + String(101 + id).padStart(4, '0'),
-  type: 'Newspaper advertisement', rec: today(), pri: 'Normal', status: 'Draft',
-  file: null, html: '', d1: '2026-12-20', d2: '2026-12-20', med: [], to: '',
+  id, sub: '', dept: '', ref: '',
+  type: '', rec: today(), pri: '', status: 'Draft',
+  file: null, html: '', d1: '', d2: '', med: [], to: '',
 });
