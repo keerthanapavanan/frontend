@@ -11,6 +11,14 @@ function messageFrom(body, status) {
   return [body.error, fields].filter(Boolean).join(': ') || `Request failed (${status})`;
 }
 
+// The backend can require a login token. There is no login screen yet; when one stores the token
+// under TOKEN_KEY in sessionStorage, every request sends it.
+export const TOKEN_KEY = 'admire.token';
+const headers = extra => {
+  const t = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(TOKEN_KEY);
+  return t ? { ...extra, Authorization: `Bearer ${t}` } : extra;
+};
+
 // `body` is sent as JSON, except FormData, which the browser encodes as multipart.
 export async function request(path, { method = 'GET', body } = {}) {
   const form = body instanceof FormData;
@@ -18,7 +26,7 @@ export async function request(path, { method = 'GET', body } = {}) {
   try {
     res = await fetch(BASE + path, {
       method,
-      headers: body && !form ? { 'Content-Type': 'application/json' } : undefined,
+      headers: headers(body && !form ? { 'Content-Type': 'application/json' } : {}),
       body: form ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {

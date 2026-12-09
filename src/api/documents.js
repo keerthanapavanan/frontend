@@ -1,4 +1,4 @@
-import { BASE, ApiError, request } from './client';
+import { BASE, ApiError, TOKEN_KEY, request } from './client';
 import { fromDto } from './fileRequests';
 
 // Stores the file on the server (replacing any earlier one). Resolves to the updated request.
@@ -12,7 +12,8 @@ export function uploadDocument(requestId, file) {
 export async function fetchDocument(requestId, name, type) {
   let res;
   try {
-    res = await fetch(`${BASE}/file-requests/${requestId}/document`);
+    const t = sessionStorage.getItem(TOKEN_KEY);
+    res = await fetch(`${BASE}/file-requests/${requestId}/document`, t ? { headers: { Authorization: `Bearer ${t}` } } : undefined);
   } catch {
     throw new ApiError('Cannot reach the server. Check that the backend is running.', 0);
   }

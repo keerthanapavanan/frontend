@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
 import { SECTIONS } from '../../config/constants';
-import { saveDocumentText } from '../../api/documents';
+import { fetchDocument, saveDocumentText } from '../../api/documents';
 import { extractText } from '../../services/textExtract';
 import { htmlToText, textToHtml } from '../../utils/text';
 import { today } from '../../utils/format';
 import { NEW_REF } from '../thapal/data/blank';
+import { DEPTS } from '../../config/constants';
+import { assistStatus, summariseAd } from '../../services/adAssist';
 import { applyEdits, blankDraft, findTarget, missing, parseThapal } from './nlp';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -25,6 +27,7 @@ export default function useAssistant({ requests, toast, pickFile }) {
   const [activeCard, setActiveCard] = useState(null);
   const [orb, setOrbState] = useState({ state: 'idle', text: 'Ready' });
   const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState(''); // card-level progress text (attach, assist, upload)
   const draftRef = useRef(null);
   const cardRef = useRef(null);
   const busyRef = useRef(false);
@@ -46,7 +49,9 @@ export default function useAssistant({ requests, toast, pickFile }) {
     setDraft(null);
   };
 
-  const showCard = d => {
+  const showCard = raw => {
+    const d = { bodyRev: 0, docName: '', docType: '', storedFile: null, prevHtml: null, ...raw };
+    if (d.html == null) d.html = textToHtml(d.text);
     setDraft(d);
     const id = push({ role: 'bot', kind: 'card' });
     cardRef.current = id;
@@ -61,7 +66,7 @@ export default function useAssistant({ requests, toast, pickFile }) {
       const saved = await req.current.save({
         id: d.editId, sub: d.sub.trim() || 'Untitled request',
         dept: d.dept, ref: d.ref, type: d.type, rec: old?.rec || today(), pri: d.pri, status,
-        file: d.file, docName: old?.docName || '', html: textToHtml(d.text), d1: d.d1, d2: d.d2,
+        file: d.file || old?.file || null, docName: old?.docName || '', docType: old?.docType || '', html: d.html ?? textToHtml(d.text), d1: d.d1, d2: d.d2,
         med: d.med.slice(), to: to || '',
       });
       // Store a newly attached file on the server too.
@@ -167,7 +172,7 @@ export default function useAssistant({ requests, toast, pickFile }) {
 
   const openDraft = async id => {
     if (busyRef.current) return;
-    const x = req.current.getItems()[id];
+    const x = req.current.getItems().find(i => i.id === id); // ids come from the database, not list positions
     if (!x) return;
     if (x.status !== 'Draft') return push({ role: 'bot', kind: 'view', item: x });
     if (draftRef.current && draftRef.current.editId === id) return bot('That draft is already open above.');
@@ -175,7 +180,8 @@ export default function useAssistant({ requests, toast, pickFile }) {
     bot(`Opened “${x.sub}”. Edit it here, or tell me what to change.`);
     showCard({
       sub: x.sub, ref: x.ref, type: x.type, dept: x.dept, pri: x.pri, d1: x.d1, d2: x.d2,
-      med: x.med.slice(), text: htmlToText(x.html), file: x.file, src: '', editId: id,
+      med: x.med.slice(), html: x.html, text: htmlToText(x.html), file: x.file, src: '', editId: id,
+      docName: x.docName, docType: x.docType,
     });
   };
 
@@ -197,6 +203,7 @@ export default function useAssistant({ requests, toast, pickFile }) {
     if (/submitted|sent/.test(q) && /show|list|file|view|my/.test(q)) return list('Submitted');
     if (d) {
       const { draft: nd, changes } = applyEdits(q, t, d);
+      if (changes.includes('advertisement text')) { nd.html = textToHtml(nd.text); nd.bodyRev = (d.bodyRev || 0) + 1; }
       if (changes.length) { setDraft(nd); return bot(`Updated ${changes.join(', ')}.`, { hint: missing(nd) }); }
     }
     if (/creat|new|start/.test(q)) return bot('Attach the thapal with the paperclip and I will fill in the request for you.', { chips: [{ label: 'Attach a file', type: 'attach' }] });
@@ -215,6 +222,7 @@ export default function useAssistant({ requests, toast, pickFile }) {
     else if (c.type === 'askUser') askUser(c.i);
     else if (c.type === 'sendTo') sendTo(c.i, c.j);
     else if (c.type === 'open') openDraft(c.id);
+    else if (c.type === 'assist') assist(c.mode);
   };
 
   const editDraft = patch => setDraft({ ...draftRef.current, ...patch });
@@ -230,9 +238,112 @@ export default function useAssistant({ requests, toast, pickFile }) {
     setTimeout(() => URL.revokeObjectURL(u), 60000);
   };
 
+  // ----- Full editing inside the card -----
+
+  // Typing in the rich-text editor. Keeps plain text in step for the checks and the rules.
+  const editBody = (html, text) => setDraft({ ...draftRef.current, html, text });
+
+  // Replaces the body from outside the editor (assist, typed instructions). The editor remounts
+  // with the new content; the previous body is kept so the change can be undone.
+  const replaceBody = (html, { undoable = true } = {}) => {
+    const d = draftRef.current;
+    setDraft({ ...d, html, text: htmlToText(html), bodyRev: (d.bodyRev || 0) + 1, prevHtml: undoable ? d.html : null });
+  };
+  const undoAssist = () => {
+    const d = draftRef.current;
+    if (d?.prevHtml != null) replaceBody(d.prevHtml, { undoable: false });
+  };
+
+  // The stored copy of the attachment, downloaded once and cached on the draft (it is not re-uploaded).
+  const loadStoredFile = async () => {
+    const d = draftRef.current;
+    if (!d) return null;
+    if (d.file) return d.file;
+    if (d.storedFile) return d.storedFile;
+    if (d.editId == null || !d.docName) return null;
+    const f = await fetchDocument(d.editId, d.docName, d.docType);
+    if (draftRef.current === d || draftRef.current?.editId === d.editId) setDraft({ ...draftRef.current, storedFile: f });
+    return f;
+  };
+
+  // Text of the original letter: from the parse, or read from the attachment on demand.
+  const sourceText = async () => {
+    const d = draftRef.current;
+    if (d.src?.trim()) return d.src;
+    const f = await loadStoredFile();
+    if (!f) return '';
+    let t = '';
+    try { t = await extractText(f); } catch { return ''; }
+    if (draftRef.current) setDraft({ ...draftRef.current, src: t });
+    return t;
+  };
+
+  const withWork = async (label, fn) => {
+    setWorking(label); setOrb('thinking', label);
+    try { return await fn(); } finally { setWorking(''); setOrb('idle', 'Ready'); }
+  };
+
+  // Attach (or replace) the file from the card. Saved drafts upload straight away; new ones upload on save.
+  const attachFile = f => withWork('Reading the file...', async () => {
+    let d = { ...draftRef.current, file: f, storedFile: null, src: '' };
+    setDraft(d);
+    let text = '';
+    try { text = await extractText(f); } catch { /* not readable: still attached */ }
+    d = { ...draftRef.current, src: text };
+    setDraft(d);
+    if (text.trim()) saveDocumentText(f.name, text, d.editId ?? null).catch(e => console.error('Could not save document text', e));
+    if (d.editId != null) {
+      setWorking('Uploading...');
+      try {
+        const saved = await req.current.uploadDocument(d.editId, f);
+        setDraft({ ...draftRef.current, docName: saved.docName, docType: saved.docType });
+      } catch (e) {
+        bot(`The file is attached here but could not be uploaded: ${e.message}. It will be tried again when you save.`);
+      }
+    }
+    bot(text.trim()
+      ? `I read the text of ${f.name}. Do you want to use it for the advertisement?`
+      : `Attached ${f.name}. I could not read any text from it (it may be a scan or a photo).`,
+    text.trim() ? { chips: [
+      { label: 'Summarise into the body', type: 'assist', mode: 'summarise' },
+      { label: 'Use the full letter text', type: 'assist', mode: 'letter' },
+    ] } : undefined);
+  });
+
+  // Writing help for the advertisement body. Rule-based for the demo (see nlp.js).
+  const assist = mode => withWork(mode === 'summarise' ? 'Summarising...' : 'Reading the letter...', async () => {
+    const d = draftRef.current;
+    if (!d) return bot('Open a draft or start a request first.');
+    let src = '';
+    try { src = await sourceText(); } catch (e) { return bot(`Could not read the attachment: ${e.message}`); }
+    if (mode === 'letter') {
+      if (!src.trim()) return bot('There is no letter text to use. Attach the thapal first.');
+      replaceBody(textToHtml(src));
+      return bot('Replaced the body with the full letter text. Use Undo in the card to go back.');
+    }
+    let r;
+    try {
+      r = await summariseAd(src.trim() || d.text, { department: DEPTS[d.dept], advertisementType: d.type });
+    } catch (e) { return bot(e.message); }
+    replaceBody(textToHtml(r.text));
+    bot(`${assistStatus(r)} ${src.trim() ? 'I used the attached letter.' : 'I used the current text (no readable letter attached).'} Use Undo in the card to go back.`);
+  });
+
+  // Notes need a saved request: a new card is saved as a draft first and keeps editing.
+  const ensureSaved = async () => {
+    const d = draftRef.current;
+    if (!d) return null;
+    if (d.editId != null) return d.editId;
+    const saved = await toItem(d, 'Draft');
+    if (!saved) return null;
+    setDraft({ ...draftRef.current, editId: saved.id, ref: saved.ref, docName: saved.docName, docType: saved.docType });
+    return saved.id;
+  };
+
   return {
-    messages, draft, activeCard, orb, setOrb, busy,
+    messages, draft, activeCard, orb, setOrb, busy, working,
     send, chip, editDraft, toggleMedia, saveDraft, discard, askSection, viewFile,
+    editBody, undoAssist, assist, attachFile, loadStoredFile, ensureSaved, submitTo: doSend,
     notify: toast,
   };
 }

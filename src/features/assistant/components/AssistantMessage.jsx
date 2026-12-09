@@ -39,11 +39,7 @@ export default function AssistantMessage({ m, a }) {
     if (!d) return null;
     return (
       <div className={'bb cardb' + (active ? '' : ' old')}>
-        <RequestCard
-          draft={d} disabled={!active}
-          onChange={a.editDraft} onToggleMedia={a.toggleMedia}
-          onSave={a.saveDraft} onDiscard={a.discard} onSend={a.askSection} onViewFile={a.viewFile}
-        />
+        <RequestCard cardId={m.id} draft={d} disabled={!active} a={a} />
       </div>
     );
   }
