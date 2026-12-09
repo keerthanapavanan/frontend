@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+export const BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
 export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
@@ -11,13 +11,15 @@ function messageFrom(body, status) {
   return [body.error, fields].filter(Boolean).join(': ') || `Request failed (${status})`;
 }
 
+// `body` is sent as JSON, except FormData, which the browser encodes as multipart.
 export async function request(path, { method = 'GET', body } = {}) {
+  const form = body instanceof FormData;
   let res;
   try {
     res = await fetch(BASE + path, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+      headers: body && !form ? { 'Content-Type': 'application/json' } : undefined,
+      body: form ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new ApiError('Cannot reach the server. Check that the backend is running.', 0);

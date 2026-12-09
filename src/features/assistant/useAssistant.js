@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { SECTIONS } from '../../config/constants';
+import { saveDocumentText } from '../../api/documents';
 import { extractText } from '../../services/textExtract';
 import { htmlToText, textToHtml } from '../../utils/text';
 import { today } from '../../utils/format';
@@ -57,12 +58,14 @@ export default function useAssistant({ requests, toast, pickFile }) {
   const toItem = async (d, status, to) => {
     const old = d.editId != null ? req.current.getItems().find(x => x.id === d.editId) : null;
     try {
-      return await req.current.save({
+      const saved = await req.current.save({
         id: d.editId, sub: d.sub.trim() || 'Untitled request',
         dept: d.dept, ref: d.ref, type: d.type, rec: old?.rec || today(), pri: d.pri, status,
         file: d.file, docName: old?.docName || '', html: textToHtml(d.text), d1: d.d1, d2: d.d2,
         med: d.med.slice(), to: to || '',
       });
+      // Store a newly attached file on the server too.
+      return d.file && d.file !== old?.file ? await req.current.uploadDocument(saved.id, d.file) : saved;
     } catch (e) {
       bot(`Could not save: ${e.message}`);
       return null;
@@ -89,6 +92,8 @@ export default function useAssistant({ requests, toast, pickFile }) {
       let text = '';
       try { text = await extractText(f); } catch { /* unsupported or unreadable: fill in by hand */ }
       await sleep(600); tick(2);
+      // Store the parsed text for search. A failure here must not stop the request from being built.
+      if (text.trim()) saveDocumentText(f.name, text).catch(e => console.error('Could not save document text', e));
       let d = parseThapal(text, f, NEW_REF);
       await sleep(700); tick(3);
       await sleep(500); tick(4);

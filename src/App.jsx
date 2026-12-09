@@ -25,7 +25,7 @@ export default function App() {
         // Mounted only after sign-in, so requests are not loaded for a signed-out user.
         <RequestsProvider>
           <Header
-            title="Thapal listing"
+            title="ADMIRE"
             subtitle="Information & Public Relations Dept, Kerala · Print Section"
             actions={<ModeSwitch modes={MODES} value={mode} onChange={setMode} />}
             user={user}

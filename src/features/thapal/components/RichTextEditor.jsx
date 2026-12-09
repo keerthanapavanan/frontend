@@ -1,9 +1,48 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { textToHtml } from '../../../utils/text';
-import { Fragment, forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
-// Uncontrolled editor. Loads `initialHtml` once; use ref.getHtml() / ref.appendText().
+// Toolbar layout: each group is a row of buttons. `cmd` is a document.execCommand name.
+const GROUPS = [
+  [
+    { cmd: 'bold', label: <b>B</b>, title: 'Bold (Ctrl+B)' },
+    { cmd: 'italic', label: <i>I</i>, title: 'Italic (Ctrl+I)' },
+    { cmd: 'underline', label: <u>U</u>, title: 'Underline (Ctrl+U)' },
+    { cmd: 'strikeThrough', label: <s>S</s>, title: 'Strikethrough' },
+  ],
+  [
+    { cmd: 'insertUnorderedList', label: '•≡', title: 'Bulleted list' },
+    { cmd: 'insertOrderedList', label: '1.≡', title: 'Numbered list' },
+    { cmd: 'outdent', label: '⇤', title: 'Decrease indent' },
+    { cmd: 'indent', label: '⇥', title: 'Increase indent' },
+  ],
+  [
+    { cmd: 'justifyLeft', label: '⯇', title: 'Align left' },
+    { cmd: 'justifyCenter', label: '≡', title: 'Align centre' },
+    { cmd: 'justifyRight', label: '⯈', title: 'Align right' },
+    { cmd: 'justifyFull', label: '☰', title: 'Justify' },
+  ],
+  [
+    { cmd: 'undo', label: '↶', title: 'Undo (Ctrl+Z)' },
+    { cmd: 'redo', label: '↷', title: 'Redo (Ctrl+Y)' },
+    { cmd: 'removeFormat', label: 'Tx', title: 'Clear formatting' },
+  ],
+];
+
+const BLOCKS = [['p', 'Paragraph'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['blockquote', 'Quote']];
+const SAFE_URL = /^(https?:\/\/|mailto:)/i;
+
+// Demo rich-text editor on contentEditable. Uncontrolled: loads `initialHtml` once and is read
+// through the ref: getHtml(), getText(), appendText().
+// Pasted content is inserted as plain text so foreign markup never reaches the saved HTML.
 const RichTextEditor = forwardRef(function RichTextEditor({ initialHtml = '', label = 'Advertisement text' }, ref) {
   const edRef = useRef(null);
+  const [count, setCount] = useState({ words: 0, chars: 0 });
+
+  const refreshCount = () => {
+    const t = edRef.current.textContent.trim();
+    setCount({ words: t ? t.split(/\s+/).length : 0, chars: t.length });
+  };
+
   useImperativeHandle(ref, () => ({
     getHtml: () => edRef.current.innerHTML,
     getText: () => edRef.current.textContent,
@@ -11,79 +50,48 @@ const RichTextEditor = forwardRef(function RichTextEditor({ initialHtml = '', la
     appendText: text => {
       const ed = edRef.current;
       ed.innerHTML = (ed.textContent.trim() ? ed.innerHTML + '<hr>' : '') + textToHtml(text);
+      refreshCount();
     },
   }));
-  useEffect(() => { edRef.current.innerHTML = initialHtml; }, []);
+  useEffect(() => { edRef.current.innerHTML = initialHtml; refreshCount(); }, []);
 
-  // Remember the selection so toolbar controls (especially the style dropdown,
-  // which takes focus) apply to the text the user highlighted.
-  const rangeRef = useRef(null);
-  const saveRange = () => {
-    const s = window.getSelection();
-    if (s.rangeCount && edRef.current.contains(s.anchorNode)) rangeRef.current = s.getRangeAt(0);
+  const run = (cmd, value) => { edRef.current.focus(); document.execCommand(cmd, false, value); refreshCount(); };
+  // Keep the text selection while a toolbar control is clicked.
+  const keepFocus = e => { if (e.target.tagName !== 'SELECT' && e.target.tagName !== 'INPUT') e.preventDefault(); };
+
+  const addLink = () => {
+    const url = window.prompt('Link address (https://…)');
+    if (!url) return;
+    if (!SAFE_URL.test(url.trim())) { window.alert('Only http, https and mailto links are allowed.'); return; }
+    run('createLink', url.trim());
   };
-  const fx = (c, v) => {
-    edRef.current.focus();
-    if (rangeRef.current) {
-      const s = window.getSelection();
-      s.removeAllRanges();
-      s.addRange(rangeRef.current);
-    }
-    document.execCommand(c, false, v);
-    saveRange();
+  const onPaste = e => {
+    e.preventDefault();
+    run('insertText', e.clipboardData.getData('text/plain'));
   };
-  const keep = e => e.preventDefault(); // keeps the selection when a button is pressed
 
   return (
     <>
       <label id="el">{label}</label>
-      <div className="tb" role="toolbar" aria-label="Text formatting">
-        <select aria-label="Text style" defaultValue=""
-          onChange={e => { fx('formatBlock', e.target.value); e.target.value = ''; }}>
-          <option value="" disabled>Style</option>
-          <option value="P">Paragraph</option>
-          <option value="H2">Heading</option>
-          <option value="H3">Subheading</option>
-          <option value="BLOCKQUOTE">Quote</option>
+      <div className="tb" role="toolbar" aria-label="Text formatting" onMouseDown={keepFocus}>
+        <select aria-label="Text style" defaultValue="p" onChange={e => { run('formatBlock', e.target.value); e.target.value = 'p'; }}>
+          {BLOCKS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        {TOOL_GROUPS.map((group, gi) => (
-          <Fragment key={gi}>
-            <span className="sep" aria-hidden="true" />
-            {group.map(([cmd, title, content]) => (
-              <button key={cmd} type="button" title={title} aria-label={title} onMouseDown={keep} onClick={() => fx(cmd)}>
-                {content}
-              </button>
-            ))}
-          </Fragment>
+        {GROUPS.map((g, i) => (
+          <span key={i} className="tg">
+            {g.map(b => <button key={b.cmd} type="button" title={b.title} aria-label={b.title} onClick={() => run(b.cmd)}>{b.label}</button>)}
+          </span>
         ))}
+        <span className="tg">
+          <button type="button" title="Insert link" aria-label="Insert link" onClick={addLink}>🔗</button>
+          <label className="cp" title="Text colour">A<input type="color" defaultValue="#000000" aria-label="Text colour" onChange={e => run('foreColor', e.target.value)} /></label>
+          <label className="cp" title="Highlight">▮<input type="color" defaultValue="#ffff00" aria-label="Highlight colour" onChange={e => run('hiliteColor', e.target.value)} /></label>
+        </span>
       </div>
       <div className="ed" ref={edRef} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true"
-        onBlur={saveRange} onKeyUp={saveRange} onMouseUp={saveRange}
-        aria-labelledby="el" data-ph="Type or paste the advertisement text here" />
+        aria-labelledby="el" data-ph="Type the advertisement text here" onInput={refreshCount} onPaste={onPaste} />
+      <div className="edf">{count.words} words · {count.chars} characters</div>
     </>
   );
 });
 export default RichTextEditor;
-
-const TOOL_GROUPS = [
-  [
-    ['bold', 'Bold (Ctrl+B)', <b>B</b>],
-    ['italic', 'Italic (Ctrl+I)', <i>I</i>],
-    ['underline', 'Underline (Ctrl+U)', <u>U</u>],
-    ['strikeThrough', 'Strikethrough', <s>S</s>],
-  ],
-  [
-    ['insertUnorderedList', 'Bulleted list', '•'],
-    ['insertOrderedList', 'Numbered list', '1.'],
-  ],
-  [
-    ['justifyLeft', 'Align left', '⇤'],
-    ['justifyCenter', 'Align centre', '↔'],
-    ['justifyRight', 'Align right', '⇥'],
-  ],
-  [
-    ['undo', 'Undo (Ctrl+Z)', '↶'],
-    ['redo', 'Redo (Ctrl+Y)', '↷'],
-    ['removeFormat', 'Clear formatting', 'Tx'],
-  ],
-];
