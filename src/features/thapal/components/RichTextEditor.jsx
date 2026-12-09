@@ -32,30 +32,36 @@ const BLOCKS = [['p', 'Paragraph'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
 
 // Demo rich-text editor on contentEditable. Uncontrolled: loads `initialHtml` once and is read
-// through the ref: getHtml(), getText(), appendText().
+// through the ref: getHtml(), getText(), setHtml(), appendText(). `onChange(html, text)` fires after every edit.
+// `id` must be unique on the page when more than one editor is mounted.
 // Pasted content is inserted as plain text so foreign markup never reaches the saved HTML.
-const RichTextEditor = forwardRef(function RichTextEditor({ initialHtml = '', label = 'Advertisement text' }, ref) {
+const RichTextEditor = forwardRef(function RichTextEditor({ initialHtml = '', label = 'Advertisement text', id = 'el', onChange }, ref) {
   const edRef = useRef(null);
+  const changeRef = useRef(onChange);
+  changeRef.current = onChange;
   const [count, setCount] = useState({ words: 0, chars: 0 });
 
   const refreshCount = () => {
     const t = edRef.current.textContent.trim();
     setCount({ words: t ? t.split(/\s+/).length : 0, chars: t.length });
   };
+  const changed = () => { refreshCount(); changeRef.current?.(edRef.current.innerHTML, edRef.current.innerText); };
 
   useImperativeHandle(ref, () => ({
     getHtml: () => edRef.current.innerHTML,
     getText: () => edRef.current.textContent,
+    // Replaces the whole body (assist actions).
+    setHtml: html => { edRef.current.innerHTML = html; changed(); },
     // Adds plain text below any existing content, separated by a rule.
     appendText: text => {
       const ed = edRef.current;
       ed.innerHTML = (ed.textContent.trim() ? ed.innerHTML + '<hr>' : '') + textToHtml(text);
-      refreshCount();
+      changed();
     },
   }));
   useEffect(() => { edRef.current.innerHTML = initialHtml; refreshCount(); }, []);
 
-  const run = (cmd, value) => { edRef.current.focus(); document.execCommand(cmd, false, value); refreshCount(); };
+  const run = (cmd, value) => { edRef.current.focus(); document.execCommand(cmd, false, value); changed(); };
   // Keep the text selection while a toolbar control is clicked.
   const keepFocus = e => { if (e.target.tagName !== 'SELECT' && e.target.tagName !== 'INPUT') e.preventDefault(); };
 
@@ -72,7 +78,7 @@ const RichTextEditor = forwardRef(function RichTextEditor({ initialHtml = '', la
 
   return (
     <>
-      <label id="el">{label}</label>
+      <label id={id}>{label}</label>
       <div className="tb" role="toolbar" aria-label="Text formatting" onMouseDown={keepFocus}>
         <select aria-label="Text style" defaultValue="p" onChange={e => { run('formatBlock', e.target.value); e.target.value = 'p'; }}>
           {BLOCKS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -89,7 +95,7 @@ const RichTextEditor = forwardRef(function RichTextEditor({ initialHtml = '', la
         </span>
       </div>
       <div className="ed" ref={edRef} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true"
-        aria-labelledby="el" data-ph="Type the advertisement text here" onInput={refreshCount} onPaste={onPaste} />
+        aria-labelledby={id} data-ph="Type the advertisement text here" onInput={changed} onPaste={onPaste} />
       <div className="edf">{count.words} words · {count.chars} characters</div>
     </>
   );

@@ -1,4 +1,12 @@
+import { useState } from 'react';
 import { AD_TYPES, DEPTS, MEDIA, PRIORITIES } from '../../../config/constants';
+import { htmlToText } from '../../../utils/text';
+import AdTextAssist from '../../thapal/components/AdTextAssist';
+import AttachmentField from '../../thapal/components/AttachmentField';
+import FilePreview from '../../thapal/components/FilePreview';
+import ForwardModal from '../../thapal/components/ForwardModal';
+import NotesSection from '../../thapal/components/NotesSection';
+import RichTextEditor from '../../thapal/components/RichTextEditor';
 import { keyFacts, missing } from '../nlp';
 
 const FACT_HEAD = 'Check against the letter';
@@ -11,11 +19,40 @@ function Facts({ draft }) {
     : <span className="ok">✓ {FACT_HEAD}: all {k.total} key facts are in the advertisement text.</span>;
 }
 
-// Editable summary of the request being built. `disabled` freezes it once sent, saved or discarded.
-export default function RequestCard({ draft: d, disabled, onChange, onToggleMedia, onSave, onDiscard, onSend, onViewFile }) {
+// The request being built or edited in the chat: every field, rich-text body with writing help,
+// attachment with preview, notes, and Save / Submit. `disabled` shows a frozen, read-only copy
+// once it has been sent, saved or discarded. `a` is the object returned by useAssistant.
+export default function RequestCard({ cardId, draft: d, disabled, a }) {
+  const [pvOpen, setPvOpen] = useState(false);
+  const [pvFile, setPvFile] = useState(null);
+  const [loadingPv, setLoadingPv] = useState(false);
+  const [modal, setModal] = useState(false);
   const m = missing(d);
   const need = f => (!disabled && m.some(x => x.startsWith(f)) ? ' need' : '');
-  const set = k => e => onChange({ [k]: k === 'dept' ? +e.target.value : e.target.value });
+  const set = k => e => a.editDraft({ [k]: k === 'dept' ? +e.target.value : e.target.value });
+  const busy = !!a.working;
+  const localFile = d.file || d.storedFile || null;
+
+  const togglePreview = async () => {
+    if (pvOpen) { setPvOpen(false); return; }
+    setLoadingPv(true);
+    try {
+      const f = await a.loadStoredFile();
+      if (!f) return;
+      setPvFile(f);
+      setPvOpen(true);
+    } catch (e) {
+      a.notify(`Could not load the document: ${e.message}`);
+    } finally {
+      setLoadingPv(false);
+    }
+  };
+  const attach = f => { setPvFile(f); setPvOpen(true); a.attachFile(f); };
+  const openSubmit = () => {
+    if (m.length) { a.notify(`Still needed: ${m.join(', ')}`); return; }
+    setModal(true);
+  };
+  const confirm = (section, users) => { setModal(false); a.submitTo(section, users); };
 
   return (
     <>
@@ -45,22 +82,52 @@ export default function RequestCard({ draft: d, disabled, onChange, onToggleMedi
           <label>Media category</label>
           <div className="mchips">
             {MEDIA.map(x => (
-              <button key={x} type="button" disabled={disabled} className={'mc' + (d.med.includes(x) ? ' on' : '')} onClick={() => onToggleMedia(x)}>{x}</button>
+              <button key={x} type="button" disabled={disabled} className={'mc' + (d.med.includes(x) ? ' on' : '')} onClick={() => a.toggleMedia(x)}>{x}</button>
             ))}
           </div>
         </div>
+
         <div className={'fw' + need('advertisement text')} style={{ gridColumn: '1/-1' }}>
-          <label>Advertisement text</label>
-          <textarea disabled={disabled} rows={5} value={d.text} onChange={set('text')} />
+          {disabled ? (
+            <>
+              <label>Advertisement text</label>
+              <div className="ed ro">{htmlToText(d.html ?? '') || d.text}</div>
+            </>
+          ) : (
+            <>
+              <RichTextEditor key={`${cardId}-${d.bodyRev}`} id={`ed-${cardId}`} initialHtml={d.html} onChange={a.editBody} />
+              <AdTextAssist busy={a.working} canUndo={d.prevHtml != null}
+                onSummarise={() => a.assist('summarise')} onUseLetter={() => a.assist('letter')} onUndo={a.undoAssist} />
+            </>
+          )}
+        </div>
+
+        <div className="fw" style={{ gridColumn: '1/-1' }}>
+          {disabled ? (
+            <><label>Attachment</label><div className="fn">{d.file?.name || d.docName || 'None'}</div></>
+          ) : (
+            <AttachmentField
+              file={localFile} savedName={d.docName} onChange={attach}
+              status={a.working} busy={busy} loadingPreview={loadingPv}
+              previewOpen={pvOpen} onTogglePreview={togglePreview}
+            />
+          )}
         </div>
       </div>
+
+      {!disabled && pvOpen && (d.file || pvFile) && (
+        <div className="cpv"><FilePreview file={d.file || pvFile} onClose={() => setPvOpen(false)} /></div>
+      )}
+
       <div className="chk"><Facts draft={d} /></div>
       <div className="acts">
-        {d.file && <button className="btn alt" type="button" disabled={disabled} onClick={onViewFile}>View file</button>}
-        <button className="btn alt" type="button" disabled={disabled} onClick={onSave}>Save as draft</button>
-        <button className="btn alt" type="button" disabled={disabled} onClick={onDiscard}>Discard</button>
-        <button className="btn" type="button" disabled={disabled} onClick={onSend}>Send to...</button>
+        <button className="btn alt" type="button" disabled={disabled || busy} onClick={a.saveDraft}>Save as draft</button>
+        <button className="btn alt" type="button" disabled={disabled || busy} onClick={a.discard}>Discard</button>
+        <button className="btn" type="button" disabled={disabled || busy} onClick={openSubmit}>Submit…</button>
       </div>
+
+      {!disabled && <NotesSection requestId={d.editId ?? null} ensureSaved={a.ensureSaved} toast={a.notify} />}
+      {modal && <ForwardModal onCancel={() => setModal(false)} onConfirm={confirm} />}
     </>
   );
 }

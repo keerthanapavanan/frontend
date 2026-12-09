@@ -37,7 +37,11 @@ export default function NotesSection({ requestId, ensureSaved, toast }) {
     let live = true;
     setLoading(true);
     listNotes(requestId)
-      .then(n => live && setNotes(n))
+      // Merge, so a note saved while this load was in flight is not dropped.
+      .then(n => live && setNotes(prev => {
+        const ids = new Set(n.map(x => x.id));
+        return [...n, ...prev.filter(x => !ids.has(x.id))];
+      }))
       .catch(e => live && toast(`Could not load notes: ${e.message}`))
       .finally(() => live && setLoading(false));
     return () => { live = false; };

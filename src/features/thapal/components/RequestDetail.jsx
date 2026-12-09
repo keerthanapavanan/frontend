@@ -9,10 +9,17 @@ import ForwardModal from './ForwardModal';
 import MediaCategoryPicker from './MediaCategoryPicker';
 import NotesSection from './NotesSection';
 import RichTextEditor from './RichTextEditor';
+import AdTextAssist from './AdTextAssist';
+import { assistStatus, letterText, summariseAd } from '../../../services/adAssist';
+import { textToHtml } from '../../../utils/text';
+import { DEPTS as DEPT_NAMES } from '../../../config/constants';
 
 export default function RequestDetail({ item, onBack, onPersist, toast }) {
   const [f, setF] = useState({ sub: item.sub, type: item.type, dept: item.dept, pri: item.pri, d1: item.d1, d2: item.d2, med: item.med });
   const [file, setFile] = useState(item.file);
+  const [assistBusy, setAssistBusy] = useState('');
+  const [assistMsg, setAssistMsg] = useState('');
+  const [prevHtml, setPrevHtml] = useState(null); // body before the last assist, for Undo
   const [pvOpen, setPvOpen] = useState(!!item.file); // a file opens in preview by default
   const [modal, setModal] = useState(false);
   const [pvWidth, setPvWidth] = useState(0); // preview width in px; 0 = default half
@@ -99,6 +106,46 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
     setPvOpen(true);
   };
 
+  // ----- Assist (same behaviour as the Assistant card) -----
+  // The letter is the local attachment, or the stored copy fetched from the server.
+  const getLetterFile = async () => {
+    if (file) return file;
+    if (item.id != null && item.docName) {
+      const f = await fetchDocument(item.id, item.docName, item.docType);
+      setFile(f);
+      return f;
+    }
+    return null;
+  };
+  const replaceBody = html => {
+    setPrevHtml(editorRef.current.getHtml());
+    editorRef.current.setHtml(html);
+  };
+  const runAssist = async (label, fn) => {
+    setAssistBusy(label); setAssistMsg('');
+    try { setAssistMsg(await fn()); }
+    catch (e) { setAssistMsg(e.message); }
+    finally { setAssistBusy(''); }
+  };
+  const summarise = () => runAssist('Summarising...', async () => {
+    const letter = await letterText(await getLetterFile());
+    const r = await summariseAd(letter || editorRef.current.getText(), { department: DEPT_NAMES[f.dept], advertisementType: f.type });
+    replaceBody(textToHtml(r.text));
+    return assistStatus(r) + (letter ? '' : ' (Summarised the current text: no readable letter attached.)');
+  });
+  const useLetter = () => runAssist('Reading the letter...', async () => {
+    const letter = await letterText(await getLetterFile());
+    if (!letter) throw new Error('There is no letter text to use. Attach a PDF, Word or text file first.');
+    replaceBody(textToHtml(letter));
+    return 'Replaced the body with the full letter text.';
+  });
+  const undoAssist = () => {
+    if (prevHtml == null) return;
+    editorRef.current.setHtml(prevHtml);
+    setPrevHtml(null);
+    setAssistMsg('Undone.');
+  };
+
   // A note needs a saved request. Existing requests are used as-is; a new one is saved as a draft first.
   const ensureSaved = async () => {
     if (item.id != null) return item.id;
@@ -169,6 +216,8 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
           </div>
 
           <RichTextEditor ref={editorRef} initialHtml={item.html} />
+          <AdTextAssist busy={assistBusy} status={assistMsg} canUndo={prevHtml != null}
+            onSummarise={summarise} onUseLetter={useLetter} onUndo={undoAssist} />
           <AttachmentField file={file} savedName={item.docName} onChange={attachFile}
             status={[uploadMsg, extractMsg].filter(Boolean).join(' · ')}
             busy={uploading} loadingPreview={loadingDoc}
