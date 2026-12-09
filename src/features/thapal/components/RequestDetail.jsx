@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { saveDocumentText } from '../../../api/documents';
 import { EXTRACT_LABEL, UNSUPPORTED_MSG, extractText, fileKind } from '../../../services/textExtract';
 import { AD_TYPES, DEPTS, MEDIA, PRIORITIES } from '../../../config/constants';
 import AttachmentField from './AttachmentField';
@@ -41,7 +42,14 @@ export default function RequestDetail({ item, onBack, toast }) {
       const text = await extractText(f);
       if (!text) { setExtractMsg('No selectable text found. This may be a scanned file, which needs OCR.'); return; }
       editorRef.current?.appendText(text);
-      setExtractMsg('Text extracted and added to the editor. Please review it.');
+      try {
+        const saved = await saveDocumentText(f.name, text, item.id ?? null);
+        setExtractMsg(saved.duplicate
+          ? 'Text extracted and added to the editor. This file was already saved for search. Please review it.'
+          : 'Text extracted, added to the editor and saved for search. Please review it.');
+      } catch (e) {
+        setExtractMsg(`Text extracted and added to the editor, but not saved for search: ${e.message}`);
+      }
     } catch {
       setExtractMsg('Could not read text from this file.');
     }

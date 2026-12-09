@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { SECTIONS } from '../../config/constants';
+import { saveDocumentText } from '../../api/documents';
 import { extractText } from '../../services/textExtract';
 import { htmlToText, textToHtml } from '../../utils/text';
 import { today } from '../../utils/format';
@@ -89,6 +90,8 @@ export default function useAssistant({ requests, toast, pickFile }) {
       let text = '';
       try { text = await extractText(f); } catch { /* unsupported or unreadable: fill in by hand */ }
       await sleep(600); tick(2);
+      // Store the parsed text for search. A failure here must not stop the request from being built.
+      if (text.trim()) saveDocumentText(f.name, text).catch(e => console.error('Could not save document text', e));
       let d = parseThapal(text, f, NEW_REF);
       await sleep(700); tick(3);
       await sleep(500); tick(4);
