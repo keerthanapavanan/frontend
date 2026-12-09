@@ -1,37 +1,40 @@
-// Sign-in for the Thapal console.
-//
-// UI-only for now: the Spring backend has no login API yet, so credentials are checked
-// here against a demo account. This is NOT real security (anything in the bundle can be
-// read). When the backend adds POST /api/auth/login, replace the body of `login` with:
-//   const r = await request('/auth/login', { method: 'POST', body: { username, password } });
-//   setSession(r);  return r.user;
-// and send the token as an Authorization header from api/client.js.
+import { request } from '../api/client';
+
+// Sign-in against the backend (POST /api/auth/login). The token is kept for this tab only
+// and sent as "Authorization: Bearer <token>" by api/client.js.
 
 const KEY = 'thapal-session';
-
-const DEMO_USER = {
-  username: import.meta.env.VITE_DEMO_USERNAME || 'admin',
-  password: import.meta.env.VITE_DEMO_PASSWORD || 'admin123',
-  name: import.meta.env.VITE_DEMO_NAME || 'Print Section Admin',
-};
-export const DEMO_HINT = `${DEMO_USER.username} / ${DEMO_USER.password}`;
 
 export function getSession() {
   try { return JSON.parse(sessionStorage.getItem(KEY)); } catch { return null; }
 }
+export const getToken = () => getSession()?.token || null;
+
 function setSession(s) {
   try { s ? sessionStorage.setItem(KEY, JSON.stringify(s)) : sessionStorage.removeItem(KEY); } catch { /* storage blocked */ }
 }
 
 // Resolves to the signed-in user; rejects with a readable message.
 export async function login(username, password) {
-  await new Promise(r => setTimeout(r, 300)); // same feel as a network call
-  if (username.trim().toLowerCase() !== DEMO_USER.username.toLowerCase() || password !== DEMO_USER.password) {
-    throw new Error('Username or password is incorrect.');
+  let r;
+  try {
+    r = await request('/auth/login', { method: 'POST', body: { username: username.trim(), password } });
+  } catch (e) {
+    throw new Error(e.status === 401 || e.status === 400 ? 'Username or password is incorrect.' : e.message);
   }
-  const session = { token: 'demo', user: { username: DEMO_USER.username, name: DEMO_USER.name } };
-  setSession(session);
-  return session.user;
+  if (!r?.success || !r.token) throw new Error('Username or password is incorrect.');
+  const user = { username: r.username, name: r.username };
+  setSession({ token: r.token, user });
+  return user;
 }
 
-export function logout() { setSession(null); }
+export async function logout() {
+  if (getToken()) await request('/auth/logout', { method: 'POST' }).catch(() => {});
+  setSession(null);
+}
+
+// Called by api/client.js when the server rejects the token (expired or revoked).
+export function dropSession() {
+  setSession(null);
+  window.dispatchEvent(new Event('thapal-unauth'));
+}
