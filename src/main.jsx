@@ -1,6 +1,5 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import ThapalListing from './ThapalListing';
+import App from './App';
 import './styles.css';
-
-createRoot(document.getElementById('root')).render(<React.StrictMode><ThapalListing /></React.StrictMode>);
+createRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>);
