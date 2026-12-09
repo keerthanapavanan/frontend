@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { NAV } from '../../config/constants';
 import { useRequests } from '../../context/RequestsContext';
 import { useToast } from '../../context/ToastContext';
@@ -8,6 +8,10 @@ import HelpChat from '../helpchat/HelpChat';
 import RequestList from './components/RequestList';
 import RequestDetail from './components/RequestDetail';
 import { blankItem } from './data/blank';
+
+// Charts are only downloaded when the Dashboard is opened.
+const DashboardPage = lazy(() => import('../dashboard/DashboardPage'));
+const DASHBOARD = 'Dashboard';
 
 export default function ThapalPage() {
   const { items, status: loadStatus, error, reload, save } = useRequests();
@@ -35,9 +39,12 @@ export default function ThapalPage() {
       return false;
     }
   };
-  const selectNav = key => { setStatus(key); setQ(''); };
+  const selectNav = key => { setStatus(key); setQ(''); setCurId(null); setFresh(null); };
 
-  const navItems = NAV.map(n => ({ ...n, count: items.filter(x => x.status === n.key).length }));
+  const navItems = [
+    { key: DASHBOARD, label: 'Dashboard' },
+    ...NAV.map(n => ({ ...n, count: items.filter(x => x.status === n.key).length })),
+  ];
 
   return (
     <AppLayout
@@ -45,7 +52,9 @@ export default function ThapalPage() {
       sidebar={<Sidebar items={navItems} activeKey={status} onSelect={selectNav} />}
       overlays={<HelpChat context={cur ? cur.sub : null} />}
     >
-      {cur
+      {!cur && status === DASHBOARD
+        ? <Suspense fallback={<div className="msg">Loading dashboard...</div>}><DashboardPage /></Suspense>
+        : cur
         ? <RequestDetail key={cur.id ?? 'new'} item={cur} onBack={back} toast={toast} />
         : <RequestList items={items} status={status} q={q} setQ={setQ} onOpen={openItem} onNew={newReq}
             loadStatus={loadStatus} error={error} onRetry={reload} />}
