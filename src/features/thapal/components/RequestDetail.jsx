@@ -183,7 +183,10 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
               <label htmlFor="f_sub">Subject</label>
               <input id="f_sub" ref={subRef} value={f.sub} onChange={set('sub')} placeholder="Short title of the request" />
             </div>
-            <div><label htmlFor="f_ref">Reference no.</label><input id="f_ref" value={item.ref} readOnly /></div>
+            {/* The server assigns the reference number on first save, so a new request does not show it. */}
+            {item.id != null && (
+              <div><label htmlFor="f_ref">Reference no.</label><input id="f_ref" value={item.ref} readOnly /></div>
+            )}
             <div>
               <label htmlFor="f_type">Advertisement type</label>
               <select id="f_type" ref={typeRef} value={f.type} onChange={set('type')}>
