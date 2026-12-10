@@ -34,11 +34,11 @@ export default function RequestList({ items, status, q, setQ, onOpen, onNew, loa
             ) : rows.length ? rows.map(x => (
               <tr key={x.id} tabIndex={0} onClick={() => onOpen(x.id)} onKeyDown={e => e.key === 'Enter' && onOpen(x.id)}>
                 <td><b>{x.sub}</b></td>
-                <td>{DEPTS[x.dept] ?? ''}</td>
-                <td>{x.ref}</td>
-                <td>{x.type}</td>
+                <td>{DEPTS[x.dept] ?? '—'}</td>
+                <td>{x.ref || '—'}</td>
+                <td>{x.type || '—'}</td>
                 <td>{fmtDate(x.rec)}</td>
-                <td className={x.pri !== 'Normal' ? 'urg' : ''}>{x.pri}</td>
+                <td className={x.pri && x.pri !== 'Normal' ? 'urg' : ''}>{x.pri || '—'}</td>
                 <td><span className={'pill' + (x.status === 'Draft' ? '' : ' ok')}>{x.status}</span></td>
               </tr>
             )) : (

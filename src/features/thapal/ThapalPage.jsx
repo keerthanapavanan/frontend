@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import AppLayout from '../../components/layout/AppLayout';
 import Sidebar from '../../components/layout/Sidebar';
 import HelpChat from '../helpchat/HelpChat';
+import ReportsPage from '../reports/ReportsPage';
 import RequestList from './components/RequestList';
 import RequestDetail from './components/RequestDetail';
 import { blankItem } from './data/blank';
@@ -12,6 +13,7 @@ import { blankItem } from './data/blank';
 // Charts are only downloaded when the Dashboard is opened.
 const DashboardPage = lazy(() => import('../dashboard/DashboardPage'));
 const DASHBOARD = 'Dashboard';
+const REPORTS = 'Reports';
 
 export default function ThapalPage() {
   const { items, status: loadStatus, error, reload, save } = useRequests();
@@ -57,6 +59,7 @@ export default function ThapalPage() {
   const navItems = [
     { key: DASHBOARD, label: 'Dashboard' },
     ...NAV.map(n => ({ ...n, count: items.filter(x => x.status === n.key).length })),
+    { key: REPORTS, label: 'Reports' },
   ];
 
   return (
@@ -67,6 +70,8 @@ export default function ThapalPage() {
     >
       {!cur && status === DASHBOARD
         ? <Suspense fallback={<div className="msg">Loading dashboard...</div>}><DashboardPage /></Suspense>
+        : !cur && status === REPORTS
+        ? <ReportsPage />
         : cur
         ? <RequestDetail key={viewKey} item={cur} onBack={back} onPersist={persist} toast={toast} />
         : <RequestList items={items} status={status} q={q} setQ={setQ} onOpen={openItem} onNew={newReq}
