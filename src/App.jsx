@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Header from './components/layout/Header';
 import ModeSwitch from './components/layout/ModeSwitch';
 import { RequestsProvider } from './context/RequestsContext';
 import { ToastProvider } from './context/ToastContext';
 import AssistantPage from './features/assistant/AssistantPage';
+import LoginPage from './features/auth/LoginPage';
 import ThapalPage from './features/thapal/ThapalPage';
+import { getSession, logout } from './services/auth';
 
 // Add or remove entries here to add or remove an interface mode.
 const MODES = [
@@ -13,20 +15,35 @@ const MODES = [
 ];
 
 export default function App() {
+  const [user, setUser] = useState(() => getSession()?.user || null);
   const [mode, setMode] = useState('std');
+  const signOut = () => { logout(); setUser(null); setMode('std'); };
+
+  // An expired or revoked token sends the user back to the sign-in screen.
+  useEffect(() => {
+    const onUnauth = () => { setUser(null); setMode('std'); };
+    window.addEventListener('thapal-unauth', onUnauth);
+    return () => window.removeEventListener('thapal-unauth', onUnauth);
+  }, []);
+
   return (
     <ToastProvider>
-      <RequestsProvider>
-        <Header
-          title="ADMIRE"
-          subtitle="Information & Public Relations Dept, Kerala · Print Section · demo with sample data"
-          actions={<ModeSwitch modes={MODES} value={mode} onChange={setMode} />}
-        />
-        {/* Every mode stays mounted so an unsaved form or chat survives a switch. */}
-        {MODES.map(({ key, Page }) => (
-          <div key={key} className={key === mode ? undefined : 'hide'}><Page /></div>
-        ))}
-      </RequestsProvider>
+      {!user ? <LoginPage onSignedIn={setUser} /> : (
+        // Mounted only after sign-in, so requests are not loaded for a signed-out user.
+        <RequestsProvider>
+          <Header
+            title="ADMIRE"
+            subtitle="Information & Public Relations Dept, Kerala · Print Section"
+            actions={<ModeSwitch modes={MODES} value={mode} onChange={setMode} />}
+            user={user}
+            onSignOut={signOut}
+          />
+          {/* Every mode stays mounted so an unsaved form or chat survives a switch. */}
+          {MODES.map(({ key, Page }) => (
+            <div key={key} className={key === mode ? undefined : 'hide'}><Page /></div>
+          ))}
+        </RequestsProvider>
+      )}
     </ToastProvider>
   );
 }
