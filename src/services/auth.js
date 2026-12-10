@@ -28,6 +28,14 @@ export async function login(username, password) {
   return user;
 }
 
+// Second step of face login: exchanges the pre-auth token and passphrase for the same session as login().
+export async function faceLogin(preAuthToken, passphrase) {
+  const r = await request('/face/verify-passphrase', { method: 'POST', body: { preAuthToken, passphrase } });
+  if (!r?.success || !r.token) throw new Error('Face login failed');
+  const user = { username: r.username, name: r.username };
+  setSession({ token: r.token, user });
+  return user;
+}
 export async function logout() {
   if (getToken()) await request('/auth/logout', { method: 'POST' }).catch(() => {});
   setSession(null);
