@@ -7,3 +7,7 @@ export const summariseWithAi = ({ task, text, texts, notes, department, advertis
     method: 'POST',
     body: { text, texts, notes, department, advertisementType },
   }).then(r => r.summary);
+
+// Translates a short text into `target` ('en' or 'ml') with the backend's "translate" instruction set.
+export const translateText = (text, target) =>
+  request('/assist/translate', { method: 'POST', body: { text, target } }).then(r => r.text);

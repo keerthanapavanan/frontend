@@ -7,6 +7,10 @@ import AssistantPage from './features/assistant/AssistantPage';
 import { FACE_LOGIN_ENABLED } from './api/face';
 import FaceSettingsModal from './features/auth/FaceSettingsModal';
 import LoginPage from './features/auth/LoginPage';
+import LoginPageClassic from './features/auth/LoginPageClassic';
+
+// VITE_LOGIN_UI=classic brings back the previous sign-in screen (kept as a backup).
+const SignIn = import.meta.env.VITE_LOGIN_UI === 'classic' ? LoginPageClassic : LoginPage;
 import ThapalPage from './features/thapal/ThapalPage';
 import { getSession, logout } from './services/auth';
 
@@ -31,7 +35,7 @@ export default function App() {
 
   return (
     <ToastProvider>
-      {!user ? <LoginPage onSignedIn={setUser} /> : (
+      {!user ? <SignIn onSignedIn={setUser} /> : (
         // Mounted only after sign-in, so requests are not loaded for a signed-out user.
         <RequestsProvider>
           <Header
