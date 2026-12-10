@@ -1,4 +1,18 @@
+import { useRef } from 'react';
+import MessageTools from './MessageTools';
 import RequestCard from './RequestCard';
+
+// A chat bubble with Listen / language tools under its text. `after` (e.g. chips) is not read aloud.
+function Bubble({ className = 'bb', children, after }) {
+  const ref = useRef(null);
+  return (
+    <div className={className}>
+      <div ref={ref} className="bb-t">{children}</div>
+      {after}
+      <MessageTools getText={() => ref.current?.innerText || ''} />
+    </div>
+  );
+}
 
 const Chips = ({ chips, onChip }) => chips?.length ? (
   <div className="chips">
@@ -17,7 +31,7 @@ export default function AssistantMessage({ m, a }) {
   const onChip = a.chip;
 
   if (m.role === 'user') {
-    return <div className="bb u">{m.fileName && <>📎 {m.fileName}<br /></>}{m.text}</div>;
+    return <Bubble className="bb u">{m.fileName && <>📎 {m.fileName}<br /></>}{m.text}</Bubble>;
   }
 
   if (m.kind === 'steps') {
@@ -46,7 +60,7 @@ export default function AssistantMessage({ m, a }) {
 
   if (m.kind === 'list') {
     return (
-      <div className="bb">
+      <Bubble>
         <b>{m.title}</b> ({m.items.length}){m.items.length ? ' · tap one to open it' : ''}
         {m.items.length ? (
           <div className="ls">
@@ -59,28 +73,27 @@ export default function AssistantMessage({ m, a }) {
             ))}
           </div>
         ) : <><br />Nothing here yet.</>}
-      </div>
+      </Bubble>
     );
   }
 
   if (m.kind === 'view') {
     const x = m.item;
     return (
-      <div className="bb">
+      <Bubble>
         <b>{x.sub}</b><br />{x.ref} · {x.type} · {x.dept >= 0 ? a.deptName(x.dept) : ''}<br />
         Publish {x.d1}{x.d2 && x.d2 !== x.d1 ? ` to ${x.d2}` : ''} · {x.med.join(', ')}
         {x.to && <><br />Sent to {x.to}</>}
-      </div>
+      </Bubble>
     );
   }
 
   return (
-    <div className="bb">
+    <Bubble after={<Chips chips={m.chips} onChip={onChip} />}>
       {m.heading && <b>{m.heading}</b>}
       {m.text}
       {m.missingBeforeSend && <>Before sending I still need: <b>{m.missingBeforeSend.join(', ')}</b>. Add it in the card or tell me.</>}
       {m.hint && <Hint missing={m.hint} />}
-      <Chips chips={m.chips} onChip={onChip} />
-    </div>
+    </Bubble>
   );
 }

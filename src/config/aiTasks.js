@@ -2,11 +2,9 @@
 // The client only sends the task name; the backend holds the instructions.
 export const DEFAULT_SUMMARY_TASK = 'advertisement-summary';
 
+// Types not listed use DEFAULT_SUMMARY_TASK (compress, keeping every point).
 export const SUMMARY_TASK_BY_TYPE = {
   'Tender notice': 'tender-summary',
-  'Newspaper advertisement': 'newspaper-summary',
-  'Magazine insertion': 'magazine-summary',
-  'Government order (GO)': 'government-order-summary',
   'Diary entry': 'diary-summary',
 };
 

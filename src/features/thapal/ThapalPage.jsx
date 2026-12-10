@@ -12,8 +12,10 @@ import { blankItem } from './data/blank';
 
 // Charts are only downloaded when the Dashboard is opened.
 const DashboardPage = lazy(() => import('../dashboard/DashboardPage'));
+const AiInstructionsPage = lazy(() => import('../setup/AiInstructionsPage'));
 const DASHBOARD = 'Dashboard';
 const REPORTS = 'Reports';
+const AI_INSTRUCTIONS = 'Setup/AiInstructions';
 
 export default function ThapalPage() {
   const { items, status: loadStatus, error, reload, save } = useRequests();
@@ -60,6 +62,7 @@ export default function ThapalPage() {
     { key: DASHBOARD, label: 'Dashboard' },
     ...NAV.map(n => ({ ...n, count: items.filter(x => x.status === n.key).length })),
     { key: REPORTS, label: 'Reports' },
+    { key: 'Setup', label: 'Setup', children: [{ key: AI_INSTRUCTIONS, label: 'AI instruction sets' }] },
   ];
 
   return (
@@ -70,6 +73,8 @@ export default function ThapalPage() {
     >
       {!cur && status === DASHBOARD
         ? <Suspense fallback={<div className="msg">Loading dashboard...</div>}><DashboardPage /></Suspense>
+        : !cur && status === AI_INSTRUCTIONS
+        ? <Suspense fallback={<div className="msg">Loading…</div>}><AiInstructionsPage /></Suspense>
         : !cur && status === REPORTS
         ? <ReportsPage />
         : cur

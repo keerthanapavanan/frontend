@@ -58,7 +58,7 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
   const saveAndClose = () => run(() => onBack(collect(), { discardIfEmpty: isPristine() }));
 
   // Attach: upload the file and save its text for search. The Assist buttons
-  // (Summarise / Use full letter text) put the letter's text into the editor.
+  // (Prune / Use full letter text) put the letter's text into the editor.
   const attachFile = async f => {
     setFile(f);
     setPvOpen(true);
@@ -129,11 +129,11 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
     catch (e) { setAssistMsg(e.message); }
     finally { setAssistBusy(''); }
   };
-  const summarise = () => runAssist('Summarising...', async () => {
+  const summarise = () => runAssist('Pruning...', async () => {
     const letter = await letterText(await getLetterFile());
     const r = await summariseAd(letter || editorRef.current.getText(), { department: DEPT_NAMES[f.dept], advertisementType: f.type });
     replaceBody(textToHtml(r.text));
-    return assistStatus(r) + (letter ? '' : ' (Summarised the current text: no readable letter attached.)');
+    return assistStatus(r) + (letter ? '' : ' (Pruned the current text: no readable letter attached.)');
   });
   const useLetter = () => runAssist('Reading the letter...', async () => {
     const letter = await letterText(await getLetterFile());

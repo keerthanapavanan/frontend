@@ -69,6 +69,8 @@ export default function useAssistant({ requests, toast, pickFile }) {
         file: d.file || old?.file || null, docName: old?.docName || '', docType: old?.docType || '', html: d.html ?? textToHtml(d.text), d1: d.d1, d2: d.d2,
         med: d.med.slice(), to: to || '',
       });
+      // Link the file's text to this request, so the same file attached later is recognised.
+      if (d.file && d.file !== old?.file && d.src?.trim()) saveDocumentText(d.file.name, d.src, saved.id).catch(() => {});
       // Store a newly attached file on the server too.
       return d.file && d.file !== old?.file ? await req.current.uploadDocument(saved.id, d.file) : saved;
     } catch (e) {
@@ -85,6 +87,16 @@ export default function useAssistant({ requests, toast, pickFile }) {
     lock();
   };
 
+  // If the same file text is already on a saved request, tell the user which one and who used it.
+  const noteDuplicate = (res, ownId) => {
+    const x = res?.duplicate ? res.existingRequest : null;
+    if (!x || x.requestId === ownId) return;
+    const used = x.status === 'Submitted'
+      ? `It was issued${x.assignee ? ` to ${x.assignee}` : ''}`
+      : 'It is in Drafts';
+    bot(`This file was already processed. ${used} under reference ${x.referenceNumber} (“${x.subject}”)${x.createdBy ? `, created by ${x.createdBy}` : ''}.`,
+      { heading: '⚠ Already used. ', chips: [{ label: `Open ${x.referenceNumber}`, type: 'open', id: x.requestId }] });
+  };
   const build = async (f, t) => {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true);
@@ -98,7 +110,10 @@ export default function useAssistant({ requests, toast, pickFile }) {
       try { text = await extractText(f); } catch { /* unsupported or unreadable: fill in by hand */ }
       await sleep(600); tick(2);
       // Store the parsed text for search. A failure here must not stop the request from being built.
-      if (text.trim()) saveDocumentText(f.name, text).catch(e => console.error('Could not save document text', e));
+      let dup = null;
+      if (text.trim()) {
+        try { dup = await saveDocumentText(f.name, text); } catch (e) { console.error('Could not save document text', e); }
+      }
       let d = parseThapal(text, f, NEW_REF);
       await sleep(700); tick(3);
       await sleep(500); tick(4);
@@ -111,6 +126,7 @@ export default function useAssistant({ requests, toast, pickFile }) {
         : 'I could not read any text from this file (it may be a scan or a photo), so please fill in the details below or tell me what they are.')
         + (applied.changes.length ? ` I also applied your note: ${applied.changes.join(', ')}.` : ''));
       showCard(d);
+      noteDuplicate(dup, null);
     } catch (e) {
       console.error(e);
       bot('Something went wrong while reading that file.', { chips: [{ label: 'Start a blank request', type: 'say', text: 'Start a blank request' }] });
@@ -291,7 +307,10 @@ export default function useAssistant({ requests, toast, pickFile }) {
     try { text = await extractText(f); } catch { /* not readable: still attached */ }
     d = { ...draftRef.current, src: text };
     setDraft(d);
-    if (text.trim()) saveDocumentText(f.name, text, d.editId ?? null).catch(e => console.error('Could not save document text', e));
+    let dup = null;
+    if (text.trim()) {
+      try { dup = await saveDocumentText(f.name, text, d.editId ?? null); } catch (e) { console.error('Could not save document text', e); }
+    }
     if (d.editId != null) {
       setWorking('Uploading...');
       try {
@@ -301,17 +320,18 @@ export default function useAssistant({ requests, toast, pickFile }) {
         bot(`The file is attached here but could not be uploaded: ${e.message}. It will be tried again when you save.`);
       }
     }
+    noteDuplicate(dup, d.editId ?? null);
     bot(text.trim()
       ? `I read the text of ${f.name}. Do you want to use it for the advertisement?`
       : `Attached ${f.name}. I could not read any text from it (it may be a scan or a photo).`,
     text.trim() ? { chips: [
-      { label: 'Summarise into the body', type: 'assist', mode: 'summarise' },
+      { label: 'Prune into the body', type: 'assist', mode: 'summarise' },
       { label: 'Use the full letter text', type: 'assist', mode: 'letter' },
     ] } : undefined);
   });
 
   // Writing help for the advertisement body. Rule-based for the demo (see nlp.js).
-  const assist = mode => withWork(mode === 'summarise' ? 'Summarising...' : 'Reading the letter...', async () => {
+  const assist = mode => withWork(mode === 'summarise' ? 'Pruning...' : 'Reading the letter...', async () => {
     const d = draftRef.current;
     if (!d) return bot('Open a draft or start a request first.');
     let src = '';

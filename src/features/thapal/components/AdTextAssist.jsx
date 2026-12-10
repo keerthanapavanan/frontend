@@ -3,7 +3,7 @@ export default function AdTextAssist({ busy, canUndo, status, onSummarise, onUse
   return (
     <div className="assist" role="group" aria-label="Writing help">
       <span>Assist:</span>
-      <button type="button" className="chip" disabled={!!busy} onClick={onSummarise}>✨ Summarise</button>
+      <button type="button" className="chip" disabled={!!busy} onClick={onSummarise}>✨ Prune</button>
       <button type="button" className="chip" disabled={!!busy} onClick={onUseLetter}>📄 Use full letter text</button>
       {canUndo && <button type="button" className="chip" disabled={!!busy} onClick={onUndo}>↶ Undo</button>}
       {hasNotes && (

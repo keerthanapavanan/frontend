@@ -9,7 +9,7 @@ import { extractText } from './textExtract';
 // Resolves to { text, source: 'ai' | 'quick', reason? }.
 export async function summariseAd(text, context = {}) {
   const input = (text || '').trim();
-  if (!input) throw new Error('There is nothing to summarise yet. Type the text or attach the thapal.');
+  if (!input) throw new Error('There is nothing to prune yet. Type the text or attach the thapal.');
   try {
     const task = context.task || summaryTaskFor(context.advertisementType);
     const out = (await summariseWithAi({ ...context, task, text: input })).trim();
@@ -17,7 +17,7 @@ export async function summariseAd(text, context = {}) {
     throw new Error('The AI returned an empty summary');
   } catch (e) {
     const out = quickSummary(input).trim();
-    if (!out) throw new Error('That text is too short to summarise.');
+    if (!out) throw new Error('That text is too short to prune.');
     return { text: out, source: 'quick', reason: e.message };
   }
 }
@@ -29,8 +29,8 @@ export async function letterText(file) {
 }
 
 export const assistStatus = r => (r.source === 'ai'
-  ? 'Summarised with AI. Please review it before saving.'
-  : `AI summary unavailable (${shorten(r.reason)}), so a quick summary was used. Please review it.`);
+  ? 'Pruned with AI. Please review it before saving.'
+  : `AI pruning unavailable (${shorten(r.reason)}), so a quick version was used. Please review it.`);
 
 const shorten = s => {
   const t = String(s || 'unknown error').split('\n')[0];
