@@ -4,6 +4,8 @@ import ModeSwitch from './components/layout/ModeSwitch';
 import { RequestsProvider } from './context/RequestsContext';
 import { ToastProvider } from './context/ToastContext';
 import AssistantPage from './features/assistant/AssistantPage';
+import { FACE_LOGIN_ENABLED } from './api/face';
+import FaceSettingsModal from './features/auth/FaceSettingsModal';
 import LoginPage from './features/auth/LoginPage';
 import ThapalPage from './features/thapal/ThapalPage';
 import { getSession, logout } from './services/auth';
@@ -17,6 +19,7 @@ const MODES = [
 export default function App() {
   const [user, setUser] = useState(() => getSession()?.user || null);
   const [mode, setMode] = useState('std');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const signOut = () => { logout(); setUser(null); setMode('std'); };
 
   // An expired or revoked token sends the user back to the sign-in screen.
@@ -37,7 +40,9 @@ export default function App() {
             actions={<ModeSwitch modes={MODES} value={mode} onChange={setMode} />}
             user={user}
             onSignOut={signOut}
+            onSettings={FACE_LOGIN_ENABLED ? () => setSettingsOpen(true) : undefined}
           />
+          {settingsOpen && <FaceSettingsModal onClose={() => setSettingsOpen(false)} />}
           {/* Every mode stays mounted so an unsaved form or chat survives a switch. */}
           {MODES.map(({ key, Page }) => (
             <div key={key} className={key === mode ? undefined : 'hide'}><Page /></div>

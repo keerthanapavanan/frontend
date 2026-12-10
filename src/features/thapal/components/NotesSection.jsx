@@ -24,13 +24,14 @@ function NoteMessage({ note }) {
 
 // Notes on a request, shown as chat-style messages. `ensureSaved` resolves to the request id,
 // saving a brand-new request first so the note has something to belong to.
-export default function NotesSection({ requestId, ensureSaved, toast }) {
+export default function NotesSection({ requestId, ensureSaved, toast, onNotes }) {
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const areaRef = useRef(null);
+  useEffect(() => { onNotes?.(notes); }, [notes]);
 
   useEffect(() => {
     if (requestId == null) return;

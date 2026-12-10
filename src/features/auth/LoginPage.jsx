@@ -1,5 +1,8 @@
 import { useState } from 'react';
+import { ScanFace } from 'lucide-react';
+import { FACE_LOGIN_ENABLED } from '../../api/face';
 import { login } from '../../services/auth';
+import FaceLoginModal from './FaceLoginModal';
 
 const STEPS = ['Receive thapal', 'Prepare advertisement', 'Forward for approval', 'Report'];
 
@@ -8,6 +11,7 @@ export default function LoginPage({ onSignedIn }) {
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [faceOpen, setFaceOpen] = useState(false);
 
   const submit = async e => {
     e.preventDefault();
@@ -28,6 +32,11 @@ export default function LoginPage({ onSignedIn }) {
         <div className="flow">{STEPS.map((s, i) => <div key={s}><b>{i + 1}</b>{s}</div>)}</div>
       </div>
       <form onSubmit={submit}>
+        {FACE_LOGIN_ENABLED && (
+          <button type="button" className="face-btn" title="Face login" aria-label="Face login" onClick={() => setFaceOpen(true)}>
+            <ScanFace size={18} aria-hidden="true" />
+          </button>
+        )}
         <h2>Sign in</h2>
         <div>
           <label htmlFor="lu">Username</label>
@@ -41,6 +50,7 @@ export default function LoginPage({ onSignedIn }) {
         <button className="btn" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         <div className="hint">Accounts are set in the backend's application.properties (app.auth.users).</div>
       </form>
+      {faceOpen && <FaceLoginModal onClose={() => setFaceOpen(false)} onSignedIn={u => { setFaceOpen(false); onSignedIn(u); }} />}
     </section>
   );
 }

@@ -15,7 +15,7 @@ const EyeIcon = ({ off }) => (
 
 // Material-style buttons: "Browse" (contained) and "Preview" (outlined).
 // `savedName` is the document stored on the server; Preview fetches it when there is no local file.
-export default function AttachmentField({ file, savedName, onChange, previewOpen, onTogglePreview, status, busy, loadingPreview, onExtract, extracting }) {
+export default function AttachmentField({ file, savedName, onChange, previewOpen, onTogglePreview, status, busy, loadingPreview }) {
   const fileRef = useRef(null);
   const attach = e => { const x = e.target.files[0]; if (x) onChange(x); e.target.value = ''; };
   const showing = previewOpen && !!file;
@@ -30,12 +30,6 @@ export default function AttachmentField({ file, savedName, onChange, previewOpen
         <button className="mbtn outlined" type="button" disabled={(!file && !savedName) || loadingPreview} aria-pressed={showing} onClick={onTogglePreview}>
           <EyeIcon off={showing} />{loadingPreview ? 'Loading...' : showing ? 'Hide preview' : 'Preview'}
         </button>
-        {onExtract && (
-          <button className="mbtn outlined" type="button" disabled={!file || extracting} onClick={onExtract}
-            title="Read the text in the attached file and summarise it">
-            {extracting ? 'Extracting…' : 'Extract and summarise'}
-          </button>
-        )}
         <span className="fn">{file ? `${file.name} (${Math.ceil(file.size / 1024)} KB)` : savedName ? `${savedName} (stored on the server)` : 'No file chosen'}</span>
         {status && <span className="fn" aria-live="polite">{status}</span>}
       </div>

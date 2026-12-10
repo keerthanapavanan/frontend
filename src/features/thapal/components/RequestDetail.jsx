@@ -1,11 +1,9 @@
 import { useRef, useState } from 'react';
 import { fetchDocument, saveDocumentText } from '../../../api/documents';
 import { useRequests } from '../../../context/RequestsContext';
-import { EXTRACT_LABEL, UNSUPPORTED_MSG, extractText, fileKind } from '../../../services/textExtract';
+import { extractText, fileKind } from '../../../services/textExtract';
 import { AD_TYPES, DEPTS, MEDIA, PRIORITIES } from '../../../config/constants';
-import { summarise } from '../../../services/summarise';
 import AttachmentField from './AttachmentField';
-import ExtractPanel from './ExtractPanel';
 import FilePreview from './FilePreview';
 import ForwardModal from './ForwardModal';
 import MediaCategoryPicker from './MediaCategoryPicker';
@@ -28,7 +26,6 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
   const [dragging, setDragging] = useState(false);
   const splitRef = useRef(null);
   const [saving, setSaving] = useState(false);
-  const [extract, setExtract] = useState(null); // ExtractPanel result, or null when closed
   const [extractMsg, setExtractMsg] = useState('');
   const [uploadMsg, setUploadMsg] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -41,6 +38,8 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
   const typeRef = useRef(null);
   const deptRef = useRef(null);
   const priRef = useRef(null);
+  const [notes, setNotes] = useState([]);
+  const [notesSeen, setNotesSeen] = useState(0);
   const submitted = item.status === 'Submitted';
 
   const set = k => e => {
@@ -58,11 +57,10 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
   const run = async fn => { setSaving(true); try { return await fn(); } finally { setSaving(false); } };
   const saveAndClose = () => run(() => onBack(collect(), { discardIfEmpty: isPristine() }));
 
-  // Attach: upload the file and save its text for search. The text goes into the
-  // editor only when the user asks, through "Extract and summarise".
+  // Attach: upload the file and save its text for search. The Assist buttons
+  // (Summarise / Use full letter text) put the letter's text into the editor.
   const attachFile = async f => {
     setFile(f);
-    setExtract(null);
     setPvOpen(true);
     upload(f);
     const kind = fileKind(f);
@@ -76,28 +74,6 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
       setExtractMsg(`Not saved for search: ${e.message}`);
     }
   };
-
-  // "Extract and summarise": read the file's text, then summarise it in the panel below.
-  const fileNow = useRef(file);
-  fileNow.current = file;
-  const extractAndSummarise = async () => {
-    const target = file;
-    if (!target) return;
-    const kind = fileKind(target);
-    if (!kind) { setExtract({ state: 'error', name: target.name, msg: UNSUPPORTED_MSG }); return; }
-    setExtract({ state: 'busy', name: target.name, msg: EXTRACT_LABEL[kind] });
-    let next;
-    try {
-      const text = await extractText(target);
-      next = text
-        ? { state: 'done', name: target.name, text, ...summarise(text) }
-        : { state: 'error', name: target.name, msg: 'No selectable text found. This may be a scanned file, which needs OCR.' };
-    } catch {
-      next = { state: 'error', name: target.name, msg: 'Could not read text from this file.' };
-    }
-    if (fileNow.current === target) setExtract(next); // ignore if the file was replaced meanwhile
-  };
-  const insertText = text => { editorRef.current?.appendText(text); toast('Added to the advertisement text. Please review it.'); };
 
   // Stores the file on the server. A new request is saved as a draft first so the file has an owner.
   const upload = async f => {
@@ -164,6 +140,17 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
     if (!letter) throw new Error('There is no letter text to use. Attach a PDF, Word or text file first.');
     replaceBody(textToHtml(letter));
     return 'Replaced the body with the full letter text.';
+  });
+  // Re-runs the summary with the notes sent as a separate `notes` parameter, so they guide the AI
+  // and are not pasted into the text. Like Summarise, it works from the letter, else the current text.
+  const updateFromNotes = () => runAssist('Updating the summary with the notes...', async () => {
+    const letter = await letterText(await getLetterFile());
+    const r = await summariseAd(letter || editorRef.current.getText(), {
+      department: DEPT_NAMES[f.dept], advertisementType: f.type, notes: notes.map(n => n.content),
+    });
+    replaceBody(textToHtml(r.text));
+    setNotesSeen(notes.length);
+    return assistStatus(r) + (r.source === 'ai' ? ' The notes were used as guidance.' : ' The notes were not applied.');
   });
   const undoAssist = () => {
     if (prevHtml == null) return;
@@ -264,13 +251,12 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
 
           <RichTextEditor ref={editorRef} initialHtml={item.html} />
           <AdTextAssist busy={assistBusy} status={assistMsg} canUndo={prevHtml != null}
-            onSummarise={summarise} onUseLetter={useLetter} onUndo={undoAssist} />
+            onSummarise={summarise} onUseLetter={useLetter} onUndo={undoAssist}
+            hasNotes={notes.length > notesSeen} onUseNotes={updateFromNotes} onDismissNotes={() => setNotesSeen(notes.length)} />
           <AttachmentField file={file} savedName={item.docName} onChange={attachFile}
             status={[uploadMsg, extractMsg].filter(Boolean).join(' · ')}
             busy={uploading} loadingPreview={loadingDoc}
-            previewOpen={pvOpen} onTogglePreview={togglePreview}
-            onExtract={extractAndSummarise} extracting={extract?.state === 'busy'} />
-          {extract && <ExtractPanel result={extract} onInsert={insertText} onClose={() => setExtract(null)} />}
+            previewOpen={pvOpen} onTogglePreview={togglePreview} />
 
           <div className="acts">
             <button className="btn alt" disabled={saving} onClick={saveAndClose}>{saving ? 'Saving...' : 'Save draft'}</button>
@@ -278,7 +264,7 @@ export default function RequestDetail({ item, onBack, onPersist, toast }) {
             {submitted && <span className="fn">Already submitted to {item.to}</span>}
           </div>
 
-          <NotesSection requestId={item.id} ensureSaved={ensureSaved} toast={toast} />
+          <NotesSection onNotes={setNotes} requestId={item.id} ensureSaved={ensureSaved} toast={toast} />
         </div>
         {pvOpen && file && (
           <>
